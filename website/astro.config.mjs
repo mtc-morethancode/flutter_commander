@@ -39,6 +39,7 @@ export default defineConfig({
 						{ label: 'State Persistence', slug: 'features/saved-state' },
 						{ label: 'Time-Travel & Undo/Redo', slug: 'features/undo-redo' },
 						{ label: 'Observability & DevTools', slug: 'features/telemetry' },
+						{ label: 'Static Analysis (commander_lint)', slug: 'features/lint' },
 					],
 				},
 				{

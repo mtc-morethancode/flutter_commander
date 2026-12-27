@@ -1,6 +1,19 @@
 # commander_test
 
-Deterministic two-tier testing harness for `flutter_commander` v2.0.0.
+Deterministic two-tier testing harness for `flutter_commander` v2.0+ (`v2.1` compatible).
+
+## Installation
+
+```bash
+flutter pub add --dev commander_test
+```
+
+Or add to `pubspec.yaml`:
+
+```yaml
+dev_dependencies:
+  commander_test: ^2.0.1
+```
 
 ## Features
 

@@ -1,6 +1,6 @@
 # Two-Tier Testing Guide (`commander_test`) 🧪
 
-In `flutter_commander` v2.0.0, all testing utilities live in a dedicated **`commander_test`** package so `test_api` and `matcher` are never pulled into production builds.
+In `flutter_commander` v2 (`v2.1` + `commander_test ^2.0.1`), all testing utilities live in a dedicated **`commander_test`** package so `test_api` and `matcher` are never pulled into production builds.
 
 ```bash
 flutter pub add --dev commander_test
@@ -22,7 +22,7 @@ The package provides three core primitives:
 
 ## 1. Orchestrator Testing (`commanderTest`)
 
-> **Note:** In v2.0.0, use `expectStates:` (the v1 `expect:` alias was removed).
+> **Note:** Use `expectStates:` (the v1 `expect:` alias was removed in v2.0).
 
 ```dart
 import 'package:commander_test/commander_test.dart';

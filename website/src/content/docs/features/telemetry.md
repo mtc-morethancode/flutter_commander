@@ -3,7 +3,7 @@ title: Observability, DevTools & Introspection
 description: Native DevTools Timeline profiling, postEvent notifications, includeStateDetailsInTracing, CommanderObserver, and VM Service Extensions.
 ---
 
-`flutter_commander` v2.0.0 provides enterprise observability, zero-overhead profile tracing, native Flutter DevTools integration, and debug VM Service Extensions for live inspection and AI diagnostics.
+`flutter_commander` v2.1 provides enterprise observability, zero-overhead profile tracing, a built-in Flutter DevTools extension, and debug VM Service Extensions for live inspection and AI diagnostics.
 
 ---
 
@@ -67,10 +67,13 @@ class AppStoreObserver extends CommanderObserver {
 
 ### `developer.postEvent` Event Names
 
+* `flutter_commander:created`
+* `flutter_commander:disposed`
 * `flutter_commander:state_changed`
 * `flutter_commander:effect_emitted`
 * `flutter_commander:intent_dropped`
 * `flutter_commander:command_restarted`
+* `flutter_commander:command_finished`
 
 ### Zero-Overhead Profile Tracing
 
@@ -109,4 +112,4 @@ Starting with **v2.1.0**, `flutter_commander` bundles an official Flutter DevToo
 
 ## Static Analysis (`commander_lint`)
 
-The companion package `packages/commander_lint` (`custom_lint_builder`) adds 5 rules: `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, and `prefer_sleep_in_restart_command`.
+The official companion package **`commander_lint`** (`^2.1.1`) is published on `pub.dev` (`flutter pub add --dev custom_lint commander_lint`) and adds 5 `custom_lint` rules: `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, and `prefer_sleep_in_restart_command`. See the full [Static Analysis (`commander_lint`) guide](../lint/) for setup and examples.

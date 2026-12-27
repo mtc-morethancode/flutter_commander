@@ -1,6 +1,6 @@
-# AGENTS.md — `flutter_commander` v2.0.0 Engineering Guide
+# AGENTS.md — `flutter_commander` v2.1 Engineering Guide
 
-This guide defines the canonical architecture, API patterns, testing loop, and anti-patterns for AI coding agents working with `flutter_commander` v2.0.0.
+This guide defines the canonical architecture, API patterns, testing loop, and anti-patterns for AI coding agents working with `flutter_commander` v2.1.
 
 ## 1. Core Architectural Rules
 
@@ -10,7 +10,7 @@ This guide defines the canonical architecture, API patterns, testing loop, and a
 * **Small, Atomic Commands**: Prefer one `Command<MyIntent, S, E>` class per business use case (with explicit `policy`, `debounce`, `throttle`, `retry`, `concurrencyKey`). Reserve inline `on<I>((scope, intent) => ...)` for trivial synchronous UI mutations.
 * **Zero Code Generation**: Pure Dart 3 only. Do not add `build_runner` or generated files for Commander.
 
-## 2. Canonical v2.0.0 API
+## 2. Canonical v2.1 API
 
 | Concern | Canonical API |
 | :--- | :--- |
@@ -32,6 +32,7 @@ This guide defines the canonical architecture, API patterns, testing loop, and a
 | Execution status | `commander.isRunning<T>([key])`, `commander.activeExecutionCount`, `commander.executionStatus` |
 | Post-construction setup | Override `onInit()` (safe to call `dispatch()` and read `late final` fields) |
 | Testing package | `import 'package:commander_test/commander_test.dart';` (in `dev_dependencies`) |
+| Linting package | `commander_lint` + `custom_lint` in `dev_dependencies` (`dart run custom_lint`) |
 
 ## 3. Anti-Patterns (DO NOT Generate)
 

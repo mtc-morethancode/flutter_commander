@@ -3,7 +3,7 @@ title: State Persistence (SavedStateMixin)
 description: Zero-flicker single-read sync restoration, serialized async write queue, and SavedStateMixin<I, S, E>.
 ---
 
-Inspired by native mobile state preservation (Android Jetpack's `SavedStateHandle` and Flutter's `StateRestoration`), `flutter_commander` v2.0.0 provides seamless, database-agnostic state persistence with strict intent typing via `SavedStateMixin<I, S, E>`.
+Inspired by native mobile state preservation (Android Jetpack's `SavedStateHandle` and Flutter's `StateRestoration`), `flutter_commander` v2.1 provides seamless, database-agnostic state persistence with strict intent typing via `SavedStateMixin<I, S, E>`.
 
 ---
 
@@ -76,7 +76,7 @@ class CartCommander extends Commander<CartIntent, CartState, CartEffect>
 
 ---
 
-## 4. Key Persistence Guarantees in v2.0.0
+## 4. Key Persistence Guarantees in v2
 
 * **Zero-Flicker, Single-Read Sync Startup**: `restoreStateSync()` restores state during construction and skips the redundant second read for synchronous stores.
 * **Serialized Async Write Queue**: Rapid updates write strictly in order so older snapshots never overwrite newer ones.
