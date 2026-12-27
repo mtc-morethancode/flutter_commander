@@ -261,3 +261,17 @@ class StreamStockQuotesCommand
   }
 }
 ```
+
+### Command Chaining Best Practices (`scope.dispatch`)
+
+`scope.dispatch(intent)` is intentionally designed for **focused, single-hop follow-ups**—not as a general replacement for domain services:
+
+* **Use it when:**
+  * Moving multi-intent orchestration out of widgets (e.g. `SearchProductsCommand` dispatching `TrackAnalyticsIntent` instead of the UI dispatching both from `TextField.onChanged`).
+  * Triggering a secondary command that needs its **own `ExecutionPolicy`** (e.g. a `drop` checkout command triggering a `queue` analytics log or a `concurrent` background refresh).
+  * Starting a post-success lifecycle follow-up (e.g. `SignInCommand` → `LoadUserProfileIntent`).
+* **Avoid it when:**
+  * Building multi-hop "ping-pong" chains (`CmdA → CmdB → CmdC → CmdD`) that obscure control flow or risk infinite cycles.
+  * Splitting a single atomic business transaction across multiple commands—put shared multi-step domain logic in a domain service/use-case invoked by one `Command`.
+  * Assuming `await scope.dispatch(...)` always mutated state—if the target command uses `ExecutionPolicy.drop` or `throttle`, the follow-up may have been dropped cleanly.
+* **Testing & type-safety note:** `CommandScope.dispatch` accepts `CommandIntent` (resolved against the owning commander's registry at runtime) to keep `CommandScope<S, E>` ergonomic without a third generic parameter. Always verify chained flows with `commanderTest` in addition to asserting `testScope.dispatchedIntents` in isolated command unit tests.
