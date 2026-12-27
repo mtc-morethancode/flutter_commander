@@ -65,11 +65,13 @@ When diagnosing failures or unexpected runtime behavior:
 
 * **Static inspection**: Call `commander.registeredCommands` or `commander.describe()` to verify every intent has a registered handler, expected `ExecutionPolicy`, debounce/throttle, and retry configuration.
 * **Execution checks**: Check `commander.isRunning<MyCommand>([key])`, `commander.activeExecutionCount`, and `commander.executionStatus` for stuck `drop` locks or overlapping `concurrent` runs.
-* **Debug VM Service Extensions** (available in debug builds):
+* **Debug VM Service Extensions** (available in debug builds and surfaced in the built-in DevTools **Commander** tab with **Copy AI Snapshot**):
   * `ext.flutter_commander.list` — list all live `Commander` instances.
-  * `ext.flutter_commander.inspect` — inspect registered commands, policies, and execution status for a commander.
+  * `ext.flutter_commander.inspect` — inspect registered commands, policies, execution status, and undo/redo state for a commander.
   * `ext.flutter_commander.snapshot` — fetch the current state snapshot and metadata.
-* **DevTools Timeline & Events**: Look for `Command: <CommandType>`, `Commander: StateUpdate (<CommanderType>)`, `Commander: EmitEffect (<CommanderType>)`, and `postEvent` notifications (`flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`).
+  * `ext.flutter_commander.undo` / `ext.flutter_commander.redo` — trigger remote undo/redo for `UndoRedoMixin` commanders.
+* **DevTools Timeline & Events**: Look for `Command: <CommandType>`, `Commander: StateUpdate (<CommanderType>)`, `Commander: EmitEffect (<CommanderType>)`, and `postEvent` notifications (`flutter_commander:created`, `flutter_commander:disposed`, `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`, `flutter_commander:command_finished`).
+* **Static Analysis (`commander_lint`)**: When enabled via `custom_lint`, enforce `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, and `prefer_sleep_in_restart_command`.
 * **Common Root Causes**:
   * Missing `expectEffects` under `strictEffects: true` → command emitted an unexpected effect or state order changed.
   * Dropped tap not firing → previous command still holds a `drop` execution slot (inspect `isRunning<T>([key])`).

@@ -137,6 +137,29 @@ In debug builds, `flutter_commander` registers three VM Service Extensions for D
 
 | Extension | Purpose |
 | :--- | :--- |
-| `ext.flutter_commander.list` | Lists all currently active `Commander` instances. |
-| `ext.flutter_commander.inspect` | Returns registered commands, policies, debounce/throttle/retry metadata, and execution status. |
-| `ext.flutter_commander.snapshot` | Returns the current state snapshot and metadata for a commander. |
+| `ext.flutter_commander.list` | Lists all currently active `Commander` instances, command counts, active execution counts, and undo/redo metadata. |
+| `ext.flutter_commander.inspect` | Returns registered commands, policies, debounce/throttle/retry metadata, execution status, and undo/redo state. |
+| `ext.flutter_commander.snapshot` | Returns current state snapshots and metadata for all live commanders. |
+| `ext.flutter_commander.undo` / `ext.flutter_commander.redo` | Triggers remote undo/redo on commanders using `UndoRedoMixin` (`id` parameter). |
+
+---
+
+## 4. Official Flutter DevTools Extension (`Commander` Tab)
+
+Starting with **v2.1.0**, `flutter_commander` bundles an official Flutter DevTools extension inside `extension/devtools/` — no extra setup or install needed:
+
+* **Live Commanders:** browse and search active instances, active counts, and `UndoRedoMixin` state.
+* **Execution Timeline:** live stream of `flutter_commander:created`, `disposed`, `state_changed`, `effect_emitted`, `intent_dropped`, `command_restarted`, and `command_finished` (with `durationMs` and `status`), filterable by event kind.
+* **Inspector:** `State Diff`, `State JSON`, and `Commands` tabs (policy, `debounce`, `throttle`, `retry`, `running`), remote **Undo / Redo** controls, and **Copy AI Snapshot** to export a structured JSON debug summary for AI coding agents.
+
+---
+
+## 5. Static Analysis (`commander_lint`)
+
+The companion package `packages/commander_lint` (`custom_lint_builder`) enforces 5 rules directly in your IDE and CI:
+
+* `avoid_dispatch_in_commander_constructor` (warning)
+* `restart_command_missing_cancellation` (warning)
+* `avoid_conditional_select_without_aspect_key` (warning)
+* `avoid_in_place_state_mutation` (warning)
+* `prefer_sleep_in_restart_command` (info)

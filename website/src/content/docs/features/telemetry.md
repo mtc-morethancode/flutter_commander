@@ -99,3 +99,14 @@ In debug builds, `flutter_commander` registers:
 * `ext.flutter_commander.list` — list active `Commander` instances.
 * `ext.flutter_commander.inspect` — inspect registered commands, policies, and execution status.
 * `ext.flutter_commander.snapshot` — fetch the current state snapshot and metadata.
+* `ext.flutter_commander.undo` / `ext.flutter_commander.redo` — trigger remote undo/redo for `UndoRedoMixin` commanders.
+
+---
+
+## Official Flutter DevTools Extension (`Commander` Tab)
+
+Starting with **v2.1.0**, `flutter_commander` bundles an official Flutter DevTools extension inside `extension/devtools/` with **Live Commanders**, **Execution Timeline**, **`State Diff` / `State JSON` / `Commands` Inspector**, remote **Undo / Redo**, and **Copy AI Snapshot**.
+
+## Static Analysis (`commander_lint`)
+
+The companion package `packages/commander_lint` (`custom_lint_builder`) adds 5 rules: `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, and `prefer_sleep_in_restart_command`.

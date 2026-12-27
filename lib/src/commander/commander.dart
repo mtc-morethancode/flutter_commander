@@ -472,7 +472,9 @@ abstract class Commander<I extends CommandIntent, S, E>
           if (newStateStr != null) 'newState': newStateStr,
         },
       );
+      final commanderId = commanderDebugId(this);
       developer.postEvent('flutter_commander:state_changed', <String, Object?>{
+        if (commanderId != null) 'commanderId': commanderId,
         'commander': commanderName,
         if (oldStateStr != null) 'oldState': oldStateStr,
         if (newStateStr != null) 'newState': newStateStr,
@@ -541,7 +543,9 @@ abstract class Commander<I extends CommandIntent, S, E>
           if (newStateStr != null) 'newState': newStateStr,
         },
       );
+      final commanderId = commanderDebugId(this);
       developer.postEvent('flutter_commander:state_changed', <String, Object?>{
+        if (commanderId != null) 'commanderId': commanderId,
         'commander': commanderName,
         if (oldStateStr != null) 'oldState': oldStateStr,
         if (newStateStr != null) 'newState': newStateStr,
@@ -617,7 +621,9 @@ abstract class Commander<I extends CommandIntent, S, E>
           if (effectStr != null) 'effect': effectStr,
         },
       );
+      final commanderId = commanderDebugId(this);
       developer.postEvent('flutter_commander:effect_emitted', <String, Object?>{
+        if (commanderId != null) 'commanderId': commanderId,
         'commander': commanderName,
         if (effectStr != null) 'effect': effectStr,
       });

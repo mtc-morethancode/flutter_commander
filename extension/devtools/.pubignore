@@ -1,0 +1,2 @@
+# Ensure the built DevTools extension web bundle is included in the pub.dev archive
+!build
