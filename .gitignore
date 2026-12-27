@@ -33,6 +33,7 @@ coverage/
 
 # Avoid committing pubspec.lock for libraries
 pubspec.lock
+packages/*/pubspec.lock
 example/pubspec.lock
 
 # Documentation website build and dependency directories

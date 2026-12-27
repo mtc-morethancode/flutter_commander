@@ -45,6 +45,22 @@ jobs:
           git checkout -- .
           flutter pub publish --dry-run
 
+      # --- Testing Companion Package Verification ---
+      - name: Install commander_test Dependencies
+        run: |
+          cd packages/commander_test
+          flutter pub get
+
+      - name: Static Analysis (commander_test)
+        run: |
+          cd packages/commander_test
+          flutter analyze --fatal-infos
+
+      - name: Run commander_test Suite
+        run: |
+          cd packages/commander_test
+          flutter test
+
       # --- Example App Verification ---
       - name: Install Example Dependencies
         run: |
