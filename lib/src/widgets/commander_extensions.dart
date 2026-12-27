@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../commander/commander.dart';
 import '../core/intent.dart';
+import '../undo_redo/undo_redo_mixin.dart';
 import 'commander_scope.dart';
 
 /// Clean ergonomic extension methods on [BuildContext] for `flutter_commander`.
@@ -12,18 +13,29 @@ extension CommanderBuildContextX on BuildContext {
   /// ```dart
   /// final commander = context.commander<OrderCommander>();
   /// ```
-  C commander<C extends Commander<dynamic, dynamic>>() {
+  C commander<C extends Commander<dynamic, dynamic, dynamic>>() {
     return CommanderScope.of<C>(this, listen: false);
   }
 
-  /// Dispatches an [intent] to the nearest [Commander] of type [C].
+  /// Obtains the nearest [Commander] of type [C] and subscribes to state rebuilds.
   ///
   /// Example:
   /// ```dart
-  /// context.dispatch<OrderCommander>(const SubmitOrderIntent('123'));
+  /// final orderCommander = context.watch<OrderCommander>();
   /// ```
-  Future<void> dispatch<C extends Commander<dynamic, dynamic>>(
-    CommandIntent intent,
+  C watch<C extends Commander<dynamic, dynamic, dynamic>>() {
+    return CommanderScope.of<C>(this, listen: true);
+  }
+
+  /// Dispatches a strictly-typed [intent] to the nearest [Commander] of type [C].
+  ///
+  /// Example:
+  /// ```dart
+  /// context.dispatch<OrderCommander, OrderIntent>(const SubmitOrderIntent('123'));
+  /// ```
+  Future<void> dispatch<C extends Commander<I, dynamic, dynamic>,
+      I extends CommandIntent>(
+    I intent,
   ) {
     return commander<C>().dispatch(intent);
   }
@@ -38,7 +50,7 @@ extension CommanderBuildContextX on BuildContext {
   /// ```dart
   /// final title = context.select<AppCommander, String>((c) => c.state.title);
   /// ```
-  R select<C extends Commander<dynamic, dynamic>, R>(
+  R select<C extends Commander<dynamic, dynamic, dynamic>, R>(
     R Function(C commander) selector, {
     Object? aspectKey,
   }) {
@@ -54,11 +66,24 @@ extension CommanderBuildContextX on BuildContext {
   ///   aspectKey: #isLoading,
   /// );
   /// ```
-  R selectState<C extends Commander<S, dynamic>, S, R>(
+  R selectState<C extends Commander<dynamic, S, dynamic>, S, R>(
     R Function(S state) selector, {
     Object? aspectKey,
   }) {
-    return CommanderScope.selectState<C, S, R>(this, selector,
-        aspectKey: aspectKey);
+    return CommanderScope.selectState<C, S, R>(
+      this,
+      selector,
+      aspectKey: aspectKey,
+    );
+  }
+
+  /// Invokes [UndoRedoMixin.undo] on the nearest commander of type [C].
+  void undo<C extends UndoRedoMixin<dynamic, dynamic, dynamic>>() {
+    commander<C>().undo();
+  }
+
+  /// Invokes [UndoRedoMixin.redo] on the nearest commander of type [C].
+  void redo<C extends UndoRedoMixin<dynamic, dynamic, dynamic>>() {
+    commander<C>().redo();
   }
 }

@@ -62,7 +62,7 @@ class NoopIntent extends CommandIntent {
   const NoopIntent();
 }
 
-class TestCommander extends Commander<TestState, TestEffect> {
+class TestCommander extends Commander<CommandIntent, TestState, TestEffect> {
   TestCommander({int initialCount = 0, String initialTitle = 'Default'})
       : super(TestState(count: initialCount, title: initialTitle)) {
     on<IncrementIntent>((scope, intent) {
@@ -89,7 +89,7 @@ class TestCommander extends Commander<TestState, TestEffect> {
 
 // Sample CommanderView subclass for testing
 class CounterPageView
-    extends CommanderView<TestCommander, TestState, TestEffect> {
+    extends CommanderView<TestCommander, CommandIntent, TestState, TestEffect> {
   final void Function(BuildContext context, TestEffect effect)?
       onEffectCallback;
   final bool Function(TestEffect effect)? listenWhenCallback;
@@ -147,7 +147,7 @@ class CounterPageView
 }
 
 class DefaultEffectView
-    extends CommanderView<TestCommander, TestState, TestEffect> {
+    extends CommanderView<TestCommander, CommandIntent, TestState, TestEffect> {
   const DefaultEffectView({super.key, super.commander});
 
   @override

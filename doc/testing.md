@@ -1,18 +1,31 @@
-# Two-Tier Testing Guide (`commanderTest` & `TestCommandScope`) 🧪
+# Two-Tier Testing Guide (`commander_test`) 🧪
 
-Testing in `flutter_commander` is designed around zero flakiness, fast execution, and strict determinism. The framework provides a two-tier testing suite from `package:flutter_commander/testing.dart`:
+In `flutter_commander` v2.0.0, all testing utilities live in a dedicated **`commander_test`** package so `test_api` and `matcher` are never pulled into production builds.
 
-1. **Tier 1 (Declarative Orchestrator Testing):** `commanderTest` for end-to-end integration contracts.
-2. **Tier 2 (Atomic Command Testing):** `TestCommandScope` for isolated, synchronous unit tests.
+```bash
+flutter pub add --dev commander_test
+```
+
+Import from:
+
+```dart
+import 'package:commander_test/commander_test.dart';
+```
+
+The package provides three core primitives:
+
+1. **`commanderTest`**: Declarative end-to-end orchestrator tests with `fakeAsync` time control (`elapse`) and strict effect verification (`strictEffects`).
+2. **`TestCommandScope`**: Isolated, synchronous, stream-free unit tests for individual `Command`s (including `dispatchedIntents`).
+3. **`FakeCommander`**: Lightweight stub for widget tests without running real business logic.
 
 ---
 
 ## 1. Orchestrator Testing (`commanderTest`)
 
-For declarative, end-to-end unit testing of `Commander` instances with state sequences, side-effects, seeding, debounce waits, and mock verification:
+> **Note:** In v2.0.0, use `expectStates:` (the v1 `expect:` alias was removed).
 
 ```dart
-import 'package:flutter_commander/testing.dart';
+import 'package:commander_test/commander_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -22,7 +35,7 @@ void main() {
     mockPaymentService = MockPaymentService();
   });
 
-  commanderTest<CartCommander, CartState, CartEffect>(
+  commanderTest<CartCommander, CartIntent, CartState, CartEffect>(
     'emits checkout state and OrderConfirmedEffect on checkout',
     build: () => CartCommander(paymentService: mockPaymentService),
     seed: () => const CartState(items: ['MacBook Pro']),
@@ -34,6 +47,7 @@ void main() {
     expectEffects: () => [
       const OrderConfirmedEffect('ORD-777'),
     ],
+    strictEffects: true,
     verify: (commander) {
       verify(() => mockPaymentService.pay(any())).called(1);
     },
@@ -41,51 +55,108 @@ void main() {
 }
 ```
 
-### Key Parameters of `commanderTest`:
+### Deterministic Time Control with `elapse` (`fakeAsync`)
 
-* `build`: Factory to instantiate the commander under test with injected mocks or fakes.
-* `seed`: Optional state to prime the commander with prior to executing `act`.
-* `act`: The action to perform (e.g. `commander.dispatch(intent)`).
-* `wait`: Optional `Duration` to wait for debounced or asynchronous operations before running assertions.
-* `skip`: Number of emitted states to skip before asserting against `expectStates`.
-* `expectStates`: Function returning the expected list of state transitions (or `expect` alias).
-* `expectEffects`: Function returning the expected list of emitted one-shot side effects.
-* `errors`: Function returning the expected list of thrown exceptions if testing error boundaries.
-* `verify`: Post-execution callback for mock verification (e.g. `verify(() => mock.call()).called(1)`).
+Test `debounce`, `throttle`, and `RetryPolicy` backoff deterministically with zero wall-clock delays:
+
+```dart
+commanderTest<CartCommander, CartIntent, CartState, CartEffect>(
+  'debounces live search queries by 300ms',
+  build: () => CartCommander(catalogService: fakeCatalog),
+  act: (commander) {
+    commander.dispatch(const SearchProductsIntent('m'));
+    commander.dispatch(const SearchProductsIntent('ma'));
+    commander.dispatch(const SearchProductsIntent('mac'));
+  },
+  elapse: const Duration(milliseconds: 300),
+  expectStates: () => [
+    const CartState(searchResults: ['MacBook Pro']),
+  ],
+);
+```
+
+### Key Parameters of `commanderTest`
+
+* `build`: Factory returning the `Commander` instance under test.
+* `seed`: Optional initial state applied before `act`.
+* `act`: Dispatches intents or invokes methods on the commander.
+* `elapse`: Advances virtual clock time via `fakeAsync` for `debounce`, `throttle`, and `retry` timers.
+* `wait`: Optional real async wait when testing genuine I/O futures.
+* `skip`: Number of emitted states to skip before matching `expectStates`.
+* `expectStates`: Expected chronological list of state transitions.
+* `expectEffects`: Expected chronological list of emitted one-shot side effects.
+* `strictEffects`: When `true`, fails the test if any unexpected side effect is emitted (including when `expectEffects` is omitted).
+* `errors`: Expected thrown exceptions when verifying error boundaries.
+* `verify`: Post-execution callback for mock verification.
 
 ---
 
 ## 2. Atomic Command Testing (`TestCommandScope`)
 
-For isolated, widget-free, stream-free testing of individual `Command` units with zero timers and synchronous execution:
+Test individual `Command` classes directly—synchronous, widget-free, and stream-free:
 
 ```dart
-test('CheckoutCommand processes payment, clears cart and emits confirmation', () async {
+test('CheckoutCommand processes payment, clears cart, emits confirmation, and chains analytics', () async {
   final fakePayment = FakePaymentService(mockOrderId: 'ORD-777');
   final command = CheckoutCommand(fakePayment);
 
-  // Initialize test harness with 2 items in cart
   final testScope = TestCommandScope<CartState, CartEffect>(
     const CartState(items: ['MacBook Pro', 'Mouse']),
   );
 
-  // Execute the command directly:
   await command.execute(testScope, const CheckoutIntent());
 
-  // 1. Verify chronological state transitions:
+  // 1. Chronological state transitions:
   expect(testScope.states, [
     const CartState(items: ['MacBook Pro', 'Mouse'], isCheckingOut: true),
     const CartState(items: [], isCheckingOut: false),
   ]);
 
-  // 2. Verify emitted one-shot side effects:
+  // 2. Emitted one-shot side effects:
   expect(testScope.effects, [
     const OrderConfirmedEffect('ORD-777'),
+  ]);
+
+  // 3. Chained intents dispatched via scope.dispatch(...):
+  expect(testScope.dispatchedIntents, [
+    const TrackAnalyticsIntent('order_completed:ORD-777'),
   ]);
 });
 ```
 
-### Benefits of `TestCommandScope`:
-* **Synchronous & Linear**: No streams, no microtask queues, and no async delays.
-* **Inspectable Properties**: `testScope.states` holds all recorded state emissions; `testScope.effects` holds all side effects.
-* **Cancellation Testing**: Inspect `testScope.cancellationToken.isCancelled` directly to test cooperative cancellation.
+### Inspectable Properties on `TestCommandScope`
+
+* `testScope.states`: All recorded state emissions.
+* `testScope.effects`: All emitted one-shot side effects.
+* `testScope.dispatchedIntents`: All follow-up intents triggered via `scope.dispatch(intent)`.
+* `testScope.cancellationToken`: Inspect `isCancelled` or trigger `cancel()` to test cooperative cancellation with `scope.race`.
+
+---
+
+## 3. Widget Testing with `FakeCommander`
+
+Stub a commander in widget tests to verify UI rendering, effect handling, and dispatched intents without executing real commands:
+
+```dart
+testWidgets('CartPage renders items and dispatches CheckoutIntent', (tester) async {
+  final fake = FakeCommander<CartIntent, CartState, CartEffect>(
+    const CartState(items: ['MacBook Pro']),
+  );
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: CommanderScope<CartCommander>.value(
+        value: fake,
+        child: const CartPage(),
+      ),
+    ),
+  );
+
+  await tester.tap(find.text('Complete Purchase'));
+  expect(fake.dispatchedIntents, [const CheckoutIntent()]);
+
+  // Simulate state & effect emissions from the fake:
+  fake.emitEffect(const OrderConfirmedEffect('ORD-777'));
+  await tester.pump();
+});
+```

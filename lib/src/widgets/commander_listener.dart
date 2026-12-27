@@ -1,9 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
 import '../commander/commander.dart';
 import 'commander_scope.dart';
+import 'effect_subscription_manager.dart';
 
 /// Listens exclusively to one-shot side effect emissions of type [E] from a [Commander]
 /// without rebuilding the widget tree.
@@ -24,7 +23,7 @@ import 'commander_scope.dart';
 ///   child: const OrderFormView(),
 /// )
 /// ```
-class CommanderListener<C extends Commander<dynamic, E>, E>
+class CommanderListener<C extends Commander<dynamic, dynamic, E>, E>
     extends StatefulWidget {
   /// Optional commander instance. If omitted, resolved from the nearest [CommanderScope].
   final C? commander;
@@ -45,6 +44,7 @@ class CommanderListener<C extends Commander<dynamic, E>, E>
   /// Whether to buffer side-effects received while this widget's route is inactive
   /// and flush them in chronological order once the route becomes top-most and active again.
   ///
+  /// Buffering uses a bounded FIFO queue (max 32 effects).
   /// Defaults to `false` (drops inactive effects).
   final bool bufferWhileInactive;
 
@@ -67,115 +67,54 @@ class CommanderListener<C extends Commander<dynamic, E>, E>
       _CommanderListenerState<C, E>();
 }
 
-class _CommanderListenerState<C extends Commander<dynamic, E>, E>
+class _CommanderListenerState<C extends Commander<dynamic, dynamic, E>, E>
     extends State<CommanderListener<C, E>> {
   C? _commander;
-  StreamSubscription<E>? _subscription;
-  final List<E> _inactiveBuffer = <E>[];
-  ModalRoute<dynamic>? _observedRoute;
-  Animation<double>? _secondaryAnimation;
+  EffectSubscriptionManager<E>? _effectManager;
+
+  EffectSubscriptionManager<E> get _manager {
+    return _effectManager ??= EffectSubscriptionManager<E>(
+      isMounted: () => mounted,
+      contextProvider: () => context,
+      onEffect: (ctx, effect) => widget.onEffect(ctx, effect),
+      listenWhen: (effect) => widget.listenWhen?.call(effect) ?? true,
+      listenOnlyWhenActive: () => widget.listenOnlyWhenActive,
+      bufferWhileInactive: () => widget.bufferWhileInactive,
+    );
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _manager.updateRoute(context);
     _subscribe();
-    if (widget.bufferWhileInactive && _inactiveBuffer.isNotEmpty) {
-      final route = ModalRoute.of(context);
-      if (route != null && route.isCurrent) {
-        _flushInactiveBuffer();
-      }
-    }
   }
 
   @override
   void didUpdateWidget(CommanderListener<C, E> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.commander != oldWidget.commander) {
+    if (!widget.bufferWhileInactive) {
+      _effectManager?.clearBuffer();
+    }
+    if (!identical(widget.commander, oldWidget.commander)) {
       _subscribe();
-    } else if (widget.commander == null) {
-      final current = CommanderScope.of<C>(context, listen: false);
-      if (_commander != current) {
-        _subscribe();
-      }
     }
   }
 
   void _subscribe() {
     final commander =
         widget.commander ?? CommanderScope.dependOnCommander<C>(context);
-    if (_commander == commander) return;
+    if (identical(_commander, commander)) return;
 
-    _subscription?.cancel();
     _commander = commander;
-
-    _subscription = _commander!.effects.listen(_onIncomingEffect);
-  }
-
-  void _onIncomingEffect(E effect) {
-    if (!mounted || !context.mounted) return;
-    if (widget.listenOnlyWhenActive) {
-      final route = ModalRoute.of(context);
-      if (route != null && !route.isCurrent) {
-        if (widget.bufferWhileInactive) {
-          _inactiveBuffer.add(effect);
-          _listenToRouteReactivation(route);
-        }
-        return;
-      }
-    }
-    _dispatchEffect(effect);
-  }
-
-  void _dispatchEffect(E effect) {
-    if (!mounted || !context.mounted) return;
-    if (widget.listenWhen != null && !widget.listenWhen!(effect)) {
-      return;
-    }
-    widget.onEffect(context, effect);
-  }
-
-  void _listenToRouteReactivation(ModalRoute<dynamic> route) {
-    if (_observedRoute == route) return;
-    _detachRouteReactivationListener();
-    _observedRoute = route;
-
-    final secAnim = route.secondaryAnimation;
-    if (secAnim != null) {
-      _secondaryAnimation = secAnim;
-      secAnim.addStatusListener(_onRouteAnimationStatus);
-    }
-  }
-
-  void _onRouteAnimationStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) {
-      _flushInactiveBuffer();
-    }
-  }
-
-  void _flushInactiveBuffer() {
-    if (!mounted || !context.mounted) return;
-    final route = _observedRoute ?? ModalRoute.of(context);
-    if (route != null && !route.isCurrent) return;
-
-    final pending = List<E>.from(_inactiveBuffer);
-    _inactiveBuffer.clear();
-    for (final effect in pending) {
-      _dispatchEffect(effect);
-    }
-  }
-
-  void _detachRouteReactivationListener() {
-    _secondaryAnimation?.removeStatusListener(_onRouteAnimationStatus);
-    _secondaryAnimation = null;
-    _observedRoute = null;
+    _manager.subscribe(commander.effects);
   }
 
   @override
   void dispose() {
-    _detachRouteReactivationListener();
-    _inactiveBuffer.clear();
-    _subscription?.cancel();
-    _subscription = null;
+    _effectManager?.dispose();
+    _effectManager = null;
+    _commander = null;
     super.dispose();
   }
 

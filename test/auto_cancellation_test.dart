@@ -82,7 +82,8 @@ class MockSearchApi {
   }
 }
 
-class SearchCommander extends Commander<SearchState, SearchEffect> {
+class SearchCommander
+    extends Commander<CommandIntent, SearchState, SearchEffect> {
   final MockSearchApi api;
   final StreamController<int>? testStreamController;
   final List<String> cleanupCalls = [];
@@ -257,40 +258,6 @@ void main() {
       expect(commander.state.results, equals(['item_1', 'item_2']));
 
       await streamController.close();
-    });
-
-    test(
-        'TestCommandScope supports unit testing cancellation helpers in isolation',
-        () async {
-      final scope = TestCommandScope<SearchState, SearchEffect>(
-        SearchState.initial(),
-      );
-
-      var cleanupRan = false;
-      scope.attach(() => cleanupRan = true);
-
-      final apiCompleter = Completer<List<String>>();
-      final raceFuture = scope.race(apiCompleter.future);
-
-      expect(scope.isCancelled, isFalse);
-
-      // Simulate cancellation in test
-      scope.cancel('Test cancellation');
-
-      expect(scope.isCancelled, isTrue);
-      expect(cleanupRan, isTrue);
-      expect(
-        () => raceFuture,
-        throwsA(isA<CancellationException>().having(
-          (e) => e.message,
-          'message',
-          equals('Test cancellation'),
-        )),
-      );
-
-      // Attempting state update after cancellation is a no-op
-      scope.updateState((s) => s.copyWith(isLoading: true));
-      expect(scope.states, isEmpty);
     });
   });
 }

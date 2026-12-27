@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../commander/commander.dart';
+import '../core/intent.dart';
 import 'saved_state_store.dart';
 
 /// A mixin that adds automatic state persistence and restoration to a [Commander],
@@ -11,30 +12,11 @@ import 'saved_state_store.dart';
 /// Features:
 /// - Works with any [SavedStateStore] implementation (SharedPreferences, Hive, SQLite, etc.).
 /// - Supports both synchronous restoration (e.g. from in-memory cache) and async restoration.
+/// - Serialized write queue preventing out-of-order async persistence overwrites.
 /// - Automatic state persistence on every state transition.
 /// - Optional write debouncing via [persistDebounce] to prevent high-frequency disk I/O.
 /// - Safe error handling via [onSavedStateError] (never crashes your UI).
-///
-/// Example:
-/// ```dart
-/// class CounterCommander extends Commander<CounterState, CounterEffect>
-///     with SavedStateMixin<CounterState, CounterEffect> {
-///   CounterCommander() : super(const CounterState()) {
-///     restoreStateSync(); // Optional: restore synchronously if store is sync
-///   }
-///
-///   @override
-///   String get savedStateKey => 'counter_state';
-///
-///   @override
-///   Map<String, dynamic> stateToJson(CounterState state) => {'count': state.count};
-///
-///   @override
-///   CounterState stateFromJson(Map<String, dynamic> json) =>
-///       CounterState(count: json['count'] as int? ?? 0);
-/// }
-/// ```
-mixin SavedStateMixin<S, E> on Commander<S, E> {
+mixin SavedStateMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
   /// The unique storage key for this commander's state.
   String get savedStateKey;
 
@@ -67,8 +49,10 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
   Duration? get persistDebounce => null;
 
   Timer? _debounceTimer;
+  Future<void> _writeQueue = Future<void>.value();
   bool _isRestoring = false;
   bool _isRestored = false;
+  bool _restoredWithData = false;
   bool _isDirty = false;
   Completer<bool>? _restoreCompleter;
 
@@ -78,49 +62,59 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
   /// Whether the state has been mutated in memory before or after restoration.
   bool get isDirty => _isDirty;
 
-  /// A [Future] that completes with `true` when state restoration finishes successfully,
-  /// or `false` if no saved state was found or an error occurred.
+  /// A [Future] that completes with `true` when state restoration finishes with
+  /// stored data, or `false` if no saved state was found or an error occurred.
   Future<bool> get savedStateReady {
-    if (_isRestored) return Future.value(true);
+    if (_isRestored) return Future<bool>.value(_restoredWithData);
     if (_restoreCompleter != null) return _restoreCompleter!.future;
     _restoreCompleter = Completer<bool>();
-    _initSavedState();
+    unawaited(_initSavedState());
     return _restoreCompleter!.future;
   }
 
   @override
   void onInit() {
     super.onInit();
-    // Schedule asynchronous restoration in the next microtask so that
-    // subclass constructors and field initializers are completely finished.
-    scheduleMicrotask(() {
-      if (!_isRestored && !isDisposed) {
-        unawaited(savedStateReady);
-      }
-    });
+    if (!_isRestored && !isDisposed) {
+      unawaited(savedStateReady);
+    }
   }
 
   /// Attempts to restore state synchronously.
   ///
   /// Returns `true` if saved state was found and applied synchronously,
-  /// or `false` otherwise.
+  /// or `false` otherwise. When the backing store returns `null` synchronously,
+  /// marks restoration as complete so [onInit] does not read the store a second time.
   bool restoreStateSync() {
     if (_isRestored || isDisposed) return false;
     final store = savedStateStore;
     try {
       final data = store.read(savedStateKey);
-      if (data is Map<String, dynamic>) {
+      if (data is Future) {
+        // Asynchronous store cannot be restored synchronously.
+        return false;
+      }
+      if (data != null) {
         _isRestoring = true;
         try {
           final restored = stateFromJson(data);
           restoreState(restored);
           _isRestored = true;
+          _restoredWithData = true;
           _isDirty = false;
-          _restoreCompleter?.complete(true);
+          if (!(_restoreCompleter?.isCompleted ?? true)) {
+            _restoreCompleter?.complete(true);
+          }
           return true;
         } finally {
           _isRestoring = false;
         }
+      }
+      // Sync store returned null; avoid redundant read in onInit().
+      _isRestored = true;
+      _restoredWithData = false;
+      if (!(_restoreCompleter?.isCompleted ?? true)) {
+        _restoreCompleter?.complete(false);
       }
     } catch (e, stack) {
       onSavedStateError(e, stack);
@@ -134,7 +128,7 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
   Future<void> _initSavedState() async {
     if (_isRestored || isDisposed) {
       if (!(_restoreCompleter?.isCompleted ?? true)) {
-        _restoreCompleter?.complete(_isRestored);
+        _restoreCompleter?.complete(_restoredWithData);
       }
       return;
     }
@@ -142,7 +136,7 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
     try {
       final store = savedStateStore;
       final result = store.read(savedStateKey);
-      final json =
+      final Map<String, dynamic>? json =
           result is Future<Map<String, dynamic>?> ? await result : result;
 
       if (json != null && !isDisposed) {
@@ -169,6 +163,7 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
           }
         }
         _isRestored = true;
+        _restoredWithData = true;
         if (!(_restoreCompleter?.isCompleted ?? true)) {
           _restoreCompleter?.complete(true);
         }
@@ -179,6 +174,7 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
     }
 
     _isRestored = true;
+    _restoredWithData = false;
     if (_isDirty && !isDisposed) {
       _schedulePersist(state);
     }
@@ -190,11 +186,6 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
   /// Hook called when asynchronous state restoration completes from storage, but
   /// the state was already mutated in-flight ([currentState]) by user actions
   /// or early commands before the storage read finished.
-  ///
-  /// By default, returns [currentState] to preserve the user's fresh in-memory changes
-  /// rather than blindly overwriting them with stale data from disk.
-  ///
-  /// Subclasses can override this method to perform selective merging or conflict resolution.
   @protected
   S? resolveRestorationConflict(S diskState, S currentState) => currentState;
 
@@ -232,42 +223,55 @@ mixin SavedStateMixin<S, E> on Commander<S, E> {
     }
   }
 
-  Future<void> _persist(S state) async {
-    try {
-      final json = stateToJson(state);
-      final result = savedStateStore.write(savedStateKey, json);
-      if (result is Future) {
-        await result;
+  Future<void> _persist(S state) {
+    final completer = Completer<void>();
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        final json = stateToJson(state);
+        final result = savedStateStore.write(savedStateKey, json);
+        if (result is Future) {
+          await result;
+        }
+      } catch (e, stack) {
+        onSavedStateError(e, stack);
+      } finally {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
       }
-    } catch (e, stack) {
-      onSavedStateError(e, stack);
-    }
+    });
+    return completer.future;
   }
 
-  /// Forces an immediate synchronous/asynchronous persist of the current [state].
+  /// Forces an immediate serialized persist of the current [state].
   Future<void> persistState() {
     _debounceTimer?.cancel();
     return _persist(state);
   }
 
-  /// Deletes the persisted state from [savedStateStore].
-  Future<void> clearSavedState() async {
+  /// Deletes the persisted state from [savedStateStore] through the write queue.
+  Future<void> clearSavedState() {
     _debounceTimer?.cancel();
     _isDirty = false;
-    try {
-      final result = savedStateStore.delete(savedStateKey);
-      if (result is Future) {
-        await result;
+    final completer = Completer<void>();
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        final result = savedStateStore.delete(savedStateKey);
+        if (result is Future) {
+          await result;
+        }
+      } catch (e, stack) {
+        onSavedStateError(e, stack);
+      } finally {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
       }
-    } catch (e, stack) {
-      onSavedStateError(e, stack);
-    }
+    });
+    return completer.future;
   }
 
   /// Hook invoked whenever a storage read, write, or deserialization error occurs.
-  ///
-  /// Subclasses can override this method to report errors to Firebase Crashlytics,
-  /// Sentry, or custom telemetry services.
   @protected
   void onSavedStateError(Object error, StackTrace stackTrace) {
     assert(() {

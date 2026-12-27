@@ -44,6 +44,7 @@ export default defineConfig({
 					label: 'Migration & Comparison',
 					items: [
 						{ label: 'Architectural Comparison', slug: 'migration/comparison' },
+						{ label: 'Migrating from v1.x to v2.0', slug: 'migration/v1-to-v2' },
 						{ label: 'Migrating from BLoC', slug: 'migration/from-bloc' },
 						{ label: 'Migrating from Riverpod', slug: 'migration/from-riverpod' },
 						{ label: 'Universal Migration Guide', slug: 'migration/universal-guide' },

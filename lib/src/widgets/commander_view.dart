@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../commander/commander.dart';
 import '../core/intent.dart';
 import 'commander_scope.dart';
+import 'effect_subscription_manager.dart';
 
 /// A clean, declarative base widget for building full screens and features in `flutter_commander`.
 ///
@@ -14,11 +15,11 @@ import 'commander_scope.dart';
 /// 1. Resolves the nearest [Commander] of type [C] from [CommanderScope] (or uses an explicitly provided [commander]).
 /// 2. Subscribes to one-shot [E] side-effects and invokes [onEffect] without triggering UI rebuilds.
 /// 3. Rebuilds reactively when [S] state changes, passing the latest state directly to [build].
-/// 4. Provides convenient [dispatch] and [commanderOf] helper methods.
+/// 4. Provides strictly-typed [dispatch] and [commanderOf] helper methods.
 ///
 /// ### Example:
 /// ```dart
-/// class CartPage extends CommanderView<CartCommander, CartState, CartEffect> {
+/// class CartPage extends CommanderView<CartCommander, CartIntent, CartState, CartEffect> {
 ///   const CartPage({super.key, super.commander});
 ///
 ///   @override
@@ -44,8 +45,8 @@ import 'commander_scope.dart';
 ///   }
 /// }
 /// ```
-abstract class CommanderView<C extends Commander<S, E>, S, E>
-    extends StatefulWidget {
+abstract class CommanderView<C extends Commander<I, S, E>,
+    I extends CommandIntent, S, E> extends StatefulWidget {
   /// Optional explicit [commander] instance.
   /// If omitted, resolved from the nearest [CommanderScope] in the widget tree.
   final C? commander;
@@ -55,6 +56,12 @@ abstract class CommanderView<C extends Commander<S, E>, S, E>
 
   /// Builds the widget tree given the current [context] and [state].
   Widget build(BuildContext context, S state);
+
+  /// Optional intent dispatched once when this view first subscribes to its [Commander].
+  ///
+  /// Dispatched asynchronously via a microtask so it never triggers `setState`
+  /// during the build phase. Defaults to `null`.
+  I? get initialIntent => null;
 
   /// Callback executed whenever a one-shot side [effect] is emitted by the [Commander].
   ///
@@ -77,6 +84,7 @@ abstract class CommanderView<C extends Commander<S, E>, S, E>
   /// Whether to buffer side-effects received while this view's route is inactive
   /// and flush them in chronological order once this view becomes top-most and active again.
   ///
+  /// Buffering uses a bounded FIFO queue (max 32 effects).
   /// Defaults to `false` (drops inactive effects).
   bool get bufferWhileInactive => false;
 
@@ -94,10 +102,10 @@ abstract class CommanderView<C extends Commander<S, E>, S, E>
   bool shouldRebuild(S previous, S current) =>
       !identical(previous, current) && previous != current;
 
-  /// Dispatches a [CommandIntent] to the bound [Commander].
+  /// Dispatches a strictly-typed intent [I] to the bound [Commander].
   ///
   /// Resolves the commander from [commander] or from [context] via [CommanderScope].
-  Future<void> dispatch(BuildContext context, CommandIntent intent) {
+  Future<void> dispatch(BuildContext context, I intent) {
     return commanderOf(context).dispatch(intent);
   }
 
@@ -107,40 +115,55 @@ abstract class CommanderView<C extends Commander<S, E>, S, E>
   }
 
   @override
-  State<CommanderView<C, S, E>> createState() => _CommanderViewState<C, S, E>();
+  State<CommanderView<C, I, S, E>> createState() =>
+      _CommanderViewState<C, I, S, E>();
 }
 
-class _CommanderViewState<C extends Commander<S, E>, S, E>
-    extends State<CommanderView<C, S, E>> {
+/// A simplified [CommanderView] for commanders that do not emit side effects (`E = Never`).
+///
+/// Eliminates specifying [Never] as a type argument or overriding [onEffect].
+abstract class SimpleCommanderView<C extends Commander<I, S, Never>,
+    I extends CommandIntent, S> extends CommanderView<C, I, S, Never> {
+  /// Creates a [SimpleCommanderView].
+  const SimpleCommanderView({super.key, super.commander});
+
+  @override
+  void onEffect(BuildContext context, Never effect) {}
+}
+
+class _CommanderViewState<C extends Commander<I, S, E>, I extends CommandIntent,
+    S, E> extends State<CommanderView<C, I, S, E>> {
   C? _commander;
-  StreamSubscription<E>? _effectSubscription;
-  late S _currentState;
-  final List<E> _inactiveBuffer = <E>[];
-  ModalRoute<dynamic>? _observedRoute;
-  Animation<double>? _secondaryAnimation;
+  EffectSubscriptionManager<E>? _effectManager;
+  late S _displayedState;
+  bool _initialIntentDispatched = false;
+
+  EffectSubscriptionManager<E> get _manager {
+    return _effectManager ??= EffectSubscriptionManager<E>(
+      isMounted: () => mounted,
+      contextProvider: () => context,
+      onEffect: (ctx, effect) => widget.onEffect(ctx, effect),
+      listenWhen: (effect) => widget.listenWhen(effect),
+      listenOnlyWhenActive: () => widget.listenOnlyWhenActive,
+      bufferWhileInactive: () => widget.bufferWhileInactive,
+    );
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _manager.updateRoute(context);
     _subscribe();
-    if (widget.bufferWhileInactive && _inactiveBuffer.isNotEmpty) {
-      final route = ModalRoute.of(context);
-      if (route != null && route.isCurrent) {
-        _flushInactiveBuffer();
-      }
-    }
   }
 
   @override
-  void didUpdateWidget(CommanderView<C, S, E> oldWidget) {
+  void didUpdateWidget(CommanderView<C, I, S, E> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.commander != oldWidget.commander) {
+    if (!widget.bufferWhileInactive) {
+      _effectManager?.clearBuffer();
+    }
+    if (!identical(widget.commander, oldWidget.commander)) {
       _subscribe();
-    } else if (widget.commander == null) {
-      final current = CommanderScope.of<C>(context, listen: false);
-      if (_commander != current) {
-        _subscribe();
-      }
     }
   }
 
@@ -161,15 +184,27 @@ class _CommanderViewState<C extends Commander<S, E>, S, E>
   void _subscribe() {
     final commander =
         widget.commander ?? CommanderScope.dependOnCommander<C>(context);
-    if (_commander == commander) return;
+    if (identical(_commander, commander)) return;
 
     final isInitial = _commander == null;
-    _unsubscribe();
+    _commander?.removeListener(_onStateChanged);
     _commander = commander;
-    _currentState = commander.state;
+    _displayedState = commander.state;
 
     commander.addListener(_onStateChanged);
-    _effectSubscription = commander.effects.listen(_onEffect);
+    _manager.subscribe(commander.effects);
+
+    if (!_initialIntentDispatched) {
+      _initialIntentDispatched = true;
+      final intent = widget.initialIntent;
+      if (intent != null) {
+        scheduleMicrotask(() {
+          if (!mounted || !identical(_commander, commander)) return;
+          unawaited(commander.dispatch(intent));
+        });
+      }
+    }
+
     if (!isInitial && mounted) {
       _safeSetState(() {});
     }
@@ -180,92 +215,25 @@ class _CommanderViewState<C extends Commander<S, E>, S, E>
     if (commander == null) return;
 
     final newState = commander.state;
-    final shouldRebuild = widget.shouldRebuild(_currentState, newState);
-    _currentState = newState;
-
-    if (shouldRebuild && mounted) {
-      _safeSetState(() {});
-    }
-  }
-
-  void _onEffect(E effect) {
-    if (!mounted || !context.mounted) return;
-    if (widget.listenOnlyWhenActive) {
-      final route = ModalRoute.of(context);
-      if (route != null && !route.isCurrent) {
-        if (widget.bufferWhileInactive) {
-          _inactiveBuffer.add(effect);
-          _listenToRouteReactivation(route);
-        }
-        return;
+    if (widget.shouldRebuild(_displayedState, newState)) {
+      _displayedState = newState;
+      if (mounted) {
+        _safeSetState(() {});
       }
     }
-    _dispatchEffect(effect);
-  }
-
-  void _dispatchEffect(E effect) {
-    if (!mounted || !context.mounted) return;
-    if (widget.listenWhen(effect)) {
-      widget.onEffect(context, effect);
-    }
-  }
-
-  void _listenToRouteReactivation(ModalRoute<dynamic> route) {
-    if (_observedRoute == route) return;
-    _detachRouteReactivationListener();
-    _observedRoute = route;
-
-    final secAnim = route.secondaryAnimation;
-    if (secAnim != null) {
-      _secondaryAnimation = secAnim;
-      secAnim.addStatusListener(_onRouteAnimationStatus);
-    }
-  }
-
-  void _onRouteAnimationStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) {
-      _flushInactiveBuffer();
-    }
-  }
-
-  void _flushInactiveBuffer() {
-    if (!mounted || !context.mounted) return;
-    final route = _observedRoute ?? ModalRoute.of(context);
-    if (route != null && !route.isCurrent) return;
-
-    final pending = List<E>.from(_inactiveBuffer);
-    _inactiveBuffer.clear();
-    for (final effect in pending) {
-      _dispatchEffect(effect);
-    }
-  }
-
-  void _detachRouteReactivationListener() {
-    _secondaryAnimation?.removeStatusListener(_onRouteAnimationStatus);
-    _secondaryAnimation = null;
-    _observedRoute = null;
-  }
-
-  void _unsubscribe() {
-    _detachRouteReactivationListener();
-    _inactiveBuffer.clear();
-    _commander?.removeListener(_onStateChanged);
-    _effectSubscription?.cancel();
-    _effectSubscription = null;
-    _commander = null;
   }
 
   @override
   void dispose() {
-    _unsubscribe();
+    _effectManager?.dispose();
+    _effectManager = null;
+    _commander?.removeListener(_onStateChanged);
+    _commander = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_commander != null) {
-      _currentState = _commander!.state;
-    }
-    return widget.build(context, _currentState);
+    return widget.build(context, _displayedState);
   }
 }

@@ -77,6 +77,9 @@ class CancellationToken {
   /// Whether cancellation has been requested for this token.
   bool get isCancelled => _isCancelled;
 
+  /// Whether any cancellation listeners are currently attached to this token.
+  bool get hasListeners => _listeners != null && _listeners!.isNotEmpty;
+
   /// Optional human-readable reason why cancellation was requested, if provided to [cancel].
   String? get cancellationReason => _reason;
 
@@ -198,9 +201,6 @@ class CancellationToken {
     return completer.future;
   }
 
-  /// Convenient alias for [race].
-  Future<T> withCancellation<T>(Future<T> future) => race<T>(future);
-
   /// Executes [operation] in a cancellable manner.
   ///
   /// If cancellation has already been requested, [operation] is not called and
@@ -299,6 +299,12 @@ class CancellationToken {
             } else {
               onError(error, stackTrace);
             }
+            if (cancelOnError == true) {
+              detach();
+              if (!completer.isCompleted) {
+                completer.complete();
+              }
+            }
           } else {
             detach();
             unawaited(subscription.cancel());
@@ -328,6 +334,9 @@ class _NoneCancellationToken extends CancellationToken {
   bool get isCancelled => false;
 
   @override
+  bool get hasListeners => false;
+
+  @override
   String? get cancellationReason => null;
 
   @override
@@ -349,9 +358,6 @@ class _NoneCancellationToken extends CancellationToken {
   Future<T> race<T>(Future<T> future) => future;
 
   @override
-  Future<T> withCancellation<T>(Future<T> future) => future;
-
-  @override
   Future<T> runCancellable<T>(FutureOr<T> Function() operation) async =>
       operation();
 
@@ -364,9 +370,39 @@ class _NoneCancellationToken extends CancellationToken {
     required void Function(T data) onData,
     Function? onError,
     bool? cancelOnError,
-  }) async {
-    await for (final item in stream) {
-      onData(item);
-    }
+  }) {
+    final completer = Completer<void>();
+    late final StreamSubscription<T> subscription;
+
+    subscription = stream.listen(
+      onData,
+      onError: (Object error, StackTrace stackTrace) {
+        if (onError != null) {
+          if (onError is void Function(Object, StackTrace)) {
+            onError(error, stackTrace);
+          } else if (onError is void Function(Object)) {
+            onError(error);
+          } else {
+            onError(error, stackTrace);
+          }
+          if (cancelOnError == true && !completer.isCompleted) {
+            completer.complete();
+          }
+        } else {
+          unawaited(subscription.cancel());
+          if (!completer.isCompleted) {
+            completer.completeError(error, stackTrace);
+          }
+        }
+      },
+      onDone: () {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      },
+      cancelOnError: cancelOnError,
+    );
+
+    return completer.future;
   }
 }

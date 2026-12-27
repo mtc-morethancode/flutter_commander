@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_commander/flutter_commander.dart';
 
 import '../../../core/services/catalog_service.dart';
@@ -8,8 +10,9 @@ import '../intents/shop_intents.dart';
 /// Handles live product queries with [ExecutionPolicy.restart].
 ///
 /// If the user types rapidly, previous in-flight queries are automatically
-/// cancelled cooperatively via [CommandScope.cancellationToken], ensuring only
-/// the latest query mutates presentation state.
+/// cancelled via [CommandScope.race], ensuring only the latest query mutates
+/// presentation state. Also chains [TrackAnalyticsIntent] directly from the
+/// command layer.
 class SearchProductsCommand
     extends Command<SearchProductsIntent, ShopState, ShopEffect> {
   final CatalogService _catalogService;
@@ -39,11 +42,11 @@ class SearchProductsCommand
       return;
     }
 
-    // Call service with cooperative cancellation check
-    final results = await _catalogService.searchProducts(query);
+    // Chain analytics tracking directly inside the command.
+    unawaited(scope.dispatch(TrackAnalyticsIntent('search:$query')));
 
-    // If cancelled during network latency, do not mutate state
-    if (scope.isCancelled) return;
+    // Race service call against cancellation so restarts abort immediately.
+    final results = await scope.race(_catalogService.searchProducts(query));
 
     scope.updateState((s) => s.copyWith(
           searchResults: results,

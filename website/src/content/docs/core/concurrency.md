@@ -1,28 +1,26 @@
 ---
 title: Declarative Concurrency Control
-description: Master race conditions, double-tap prevention, live search debouncing, and keyed concurrency with ExecutionPolicy.
+description: Master ExecutionPolicy, debounce, throttle, RetryPolicy, CommandMiddleware, scope.race, scope.listen, and command chaining.
 ---
 
-In modern Flutter applications, managing asynchronous race conditions, rapid button taps, debounced searches, and sequential queues often leads to brittle stream pipelines or bloated state machines.
-
-`flutter_commander` solves concurrency declaratively at the use-case level using **`ExecutionPolicy`**.
+`flutter_commander` v2.0.0 handles asynchronous race conditions, double taps, debounced searches, throttling, retries, and sequential queues declaratively using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
 
 ---
 
 ## The Execution Policies
 
-Each isolated `Command` declares its concurrency policy via the `policy` getter:
+Each isolated `Command` declares its concurrency policy via `policy` (lowercase enum values only in v2.0.0; uppercase aliases were removed):
 
 | Policy | Behavior | Typical Use Case |
 | :--- | :--- | :--- |
-| `ExecutionPolicy.drop` | If the command is currently executing, incoming intents of this type are **immediately ignored**. | **Checkout / Submit Buttons**: Prevents duplicate charges from double-tapping. |
-| `ExecutionPolicy.restart` | Cooperatively cancels the active execution (via `CancellationToken`) and starts the new intent. | **Type-Ahead Live Search**: Cancels in-flight HTTP requests as the user types. |
-| `ExecutionPolicy.queue` | Enqueues invocations in strict FIFO order, executing them sequentially one by one. | **Analytics / Audit Log**: Guarantees telemetry events are sent in exact chronological order. |
-| `ExecutionPolicy.concurrent` | Executes all invocations in parallel without blocking or dropping. *(Default)* | **Independent Data Queries / Image Downloads**. |
+| `ExecutionPolicy.drop` | If currently executing, incoming intents are **immediately ignored**. | **Checkout / Submit Buttons**: Prevents duplicate charges. |
+| `ExecutionPolicy.restart` | Cooperatively cancels active execution (via `CancellationToken`) and starts the new intent. | **Type-Ahead Live Search**: Cancels in-flight requests. |
+| `ExecutionPolicy.queue` | Enqueues invocations in strict FIFO order. | **Analytics / Audit Log**: Preserves chronological order. |
+| `ExecutionPolicy.concurrent` | Executes all invocations in parallel. *(Default)* | **Independent Data Queries / Downloads**. |
 
 ---
 
-## 1. `ExecutionPolicy.drop` (Double-Tap Prevention)
+## 1. `ExecutionPolicy.drop` + Command Chaining (`scope.dispatch`)
 
 ```dart
 class CheckoutCommand extends Command<CheckoutIntent, CartState, CartEffect> {
@@ -33,12 +31,16 @@ class CheckoutCommand extends Command<CheckoutIntent, CartState, CartEffect> {
   ExecutionPolicy get policy => ExecutionPolicy.drop;
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, CheckoutIntent intent) async {
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    CheckoutIntent intent,
+  ) async {
     scope.updateState((s) => s.copyWith(isCheckingOut: true));
     try {
       final orderId = await _paymentService.pay(scope.state.items);
       scope.updateState((s) => s.copyWith(isCheckingOut: false, items: const []));
       scope.emitSideEffect(OrderConfirmedEffect(orderId));
+      scope.dispatch(TrackAnalyticsIntent('order_completed:$orderId'));
     } catch (e) {
       scope.updateState((s) => s.copyWith(isCheckingOut: false));
       scope.emitSideEffect(ShowToastEffect('Payment failed: $e'));
@@ -49,77 +51,137 @@ class CheckoutCommand extends Command<CheckoutIntent, CartState, CartEffect> {
 
 ---
 
-## 2. `ExecutionPolicy.restart` + `debounce` (Live Search)
-
-Pairing `restart` with `debounce` creates a rock-solid type-ahead search with cooperative cancellation:
+## 2. `ExecutionPolicy.restart` + `debounce` + `scope.race`
 
 ```dart
-class SearchProductsCommand extends Command<SearchIntent, CartState, CartEffect> {
+class SearchProductsCommand
+    extends Command<SearchProductsIntent, CartState, CartEffect> {
   final CatalogService _catalog;
   SearchProductsCommand(this._catalog);
 
   @override
   ExecutionPolicy get policy => ExecutionPolicy.restart;
 
-  // Wait for 300ms of user typing inactivity before firing:
   @override
   Duration? get debounce => const Duration(milliseconds: 300);
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, SearchIntent intent) async {
-    // If the user types before 300ms or a new query arrives, 
-    // the previous request is cancelled cooperatively via scope.cancellationToken
-    final results = await _catalog.search(intent.query, token: scope.cancellationToken);
-    
-    // Check if cancelled before applying state:
-    if (!scope.cancellationToken.isCancelled) {
-      scope.updateState((s) => s.copyWith(searchResults: results));
-    }
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    SearchProductsIntent intent,
+  ) async {
+    final results = await scope.race(
+      _catalog.search(intent.query, token: scope.cancellationToken),
+    );
+    scope.updateState((s) => s.copyWith(searchResults: results));
   }
 }
 ```
 
 ---
 
-## 3. Granular Keyed Concurrency (`concurrencyKey`)
+## 3. `throttle`, `retry` (`RetryPolicy`) & `CommandMiddleware`
 
-By default, an `ExecutionPolicy` applies to all invocations of that command type. With `concurrencyKey`, you can isolate policies per entity (e.g. dropping duplicate taps on the **same product** while allowing different products in parallel):
+```dart
+class RefreshFeedCommand extends Command<RefreshIntent, FeedState, FeedEffect> {
+  @override
+  Duration? get throttle => const Duration(seconds: 2);
+
+  @override
+  RetryPolicy? get retry => const RetryPolicy(
+    maxAttempts: 3,
+    delay: Duration(milliseconds: 500),
+  );
+
+  @override
+  Future<void> execute(
+    CommandScope<FeedState, FeedEffect> scope,
+    RefreshIntent intent,
+  ) async {
+    final items = await _repo.fetchLatest();
+    scope.updateState((s) => s.copyWith(items: items));
+  }
+}
+```
+
+Wrap cross-cutting logic (auth guards, timing, logging) with `CommandMiddleware`:
+
+```dart
+class AuthGuardMiddleware extends CommandMiddleware {
+  const AuthGuardMiddleware(this.isAuthenticated);
+  final bool Function() isAuthenticated;
+
+  @override
+  Future<void> call(
+    CommandExecutionContext context,
+    Future<void> Function() next,
+  ) async {
+    if (!isAuthenticated()) return;
+    await next();
+  }
+}
+```
+
+---
+
+## 4. Keyed Concurrency (`concurrencyKey`) & Execution Status
 
 ```dart
 class AddToCartCommand extends Command<AddToCartIntent, CartState, CartEffect> {
   @override
   ExecutionPolicy get policy => ExecutionPolicy.drop;
 
-  // Concurrency policy is isolated per product ID:
   @override
   Object? concurrencyKey(AddToCartIntent intent) => intent.productId;
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, AddToCartIntent intent) async {
-    await Future.delayed(const Duration(milliseconds: 200));
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    AddToCartIntent intent,
+  ) async {
+    await scope.sleep(const Duration(milliseconds: 200));
     scope.updateState((s) => s.copyWith(items: [...s.items, intent.productId]));
     scope.emitSideEffect(ShowToastEffect('Product ${intent.productId} added'));
   }
 }
+
+final isAdding = commander.isRunning<AddToCartCommand>('macbook-pro');
+final activeCount = commander.activeExecutionCount;
+final status = commander.executionStatus;
 ```
 
 ---
 
-## 4. `ExecutionPolicy.queue` (Ordered Telemetry Sync)
+## 5. `scope.listen` Lifecycle Under `restart` & `dispose`
 
-Guarantees sequential FIFO execution:
+Subscriptions created via `scope.listen(...)` are retained by the command execution scope even after `execute()` returns:
+
+* When a new intent triggers **`ExecutionPolicy.restart`**, the previous subscription is cancelled before the new run starts.
+* When the owning `Commander` is **disposed**, all retained subscriptions are cancelled automatically.
 
 ```dart
-class TrackAnalyticsCommand extends Command<TrackAnalyticsIntent, CartState, CartEffect> {
-  final AnalyticsService _analytics;
-  TrackAnalyticsCommand(this._analytics);
+class StreamStockQuotesCommand
+    extends Command<WatchQuotesIntent, StockState, StockEffect> {
+  final StockRepository _repository;
+  StreamStockQuotesCommand(this._repository);
 
   @override
-  ExecutionPolicy get policy => ExecutionPolicy.queue;
+  ExecutionPolicy get policy => ExecutionPolicy.restart;
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, TrackAnalyticsIntent intent) async {
-    await _analytics.logEvent(intent.event);
+  Future<void> execute(
+    CommandScope<StockState, StockEffect> scope,
+    WatchQuotesIntent intent,
+  ) async {
+    scope.listen<StockQuote>(
+      _repository.quoteStream(intent.symbol),
+      onData: (quote) {
+        scope.updateState((s) => s.copyWith(currentPrice: quote.price));
+      },
+      onError: (error) {
+        scope.emitSideEffect(ShowToastEffect('Stock feed error: $error'));
+      },
+    );
   }
 }
 ```

@@ -21,7 +21,7 @@ Your task is to refactor the provided Riverpod feature from `flutter_riverpod` t
 
 Follow these strict migration rules:
 1. DOMAIN LAYER:
-   - Convert all public Notifier methods into immutable `CommandIntent` subclasses.
+   - Convert all public Notifier methods into immutable `CommandIntent` subclasses under a `sealed class [Feature]Intent extends CommandIntent`.
    - Separate persistent presentation data into an immutable `State` class.
    - Extract ephemeral events (navigation, SnackBars, dialogs, toasts) out of the state into a `sealed class` of one-shot `SideEffect`s. Do not use state diffing or artificial flags to trigger side effects.
 
@@ -35,19 +35,19 @@ Follow these strict migration rules:
    - For simple UI state mutations, use the inline DSL `on<Intent>((scope, intent) => ...)` inside the `Commander`.
 
 3. ORCHESTRATOR:
-   - Replace global Notifier/AsyncNotifier classes with `class [Feature]Commander extends Commander<[Feature]State, [Feature]Effect>`.
+   - Replace global Notifier/AsyncNotifier classes with `class [Feature]Commander extends Commander<[Feature]Intent, [Feature]State, [Feature]Effect>`.
    - Register commands using `bind(MyCommand(...))` in the constructor.
    - Implement `onError` if centralized error reporting is required.
 
 4. UI LAYER:
    - Replace top-level global provider declarations with `CommanderScope<[Feature]Commander>`.
-   - Replace `ConsumerWidget` or `ConsumerStatefulWidget` with standard `StatelessWidget` and `CommanderView<[Feature]Commander, State, Effect>`.
+   - Replace `ConsumerWidget` or `ConsumerStatefulWidget` with standard `StatelessWidget` and `CommanderView<[Feature]Commander, [Feature]Intent, State, Effect>`.
    - Move side-effect handling out of `ref.listen` and into `onEffect: (context, effect)`. Note that `CommanderView` automatically validates that the widget is mounted before executing `onEffect`.
-   - Replace `ref.read(provider.notifier).myMethod()` with `context.dispatch<[Feature]Commander>(MyIntent())`.
+   - Replace `ref.read(provider.notifier).myMethod()` with `context.commander<[Feature]Commander>().dispatch(MyIntent())` (or `dispatch(context, MyIntent())` inside `CommanderView`).
    - Replace `ref.watch(provider.select((s) => s.slice))` with `context.select(([Feature]Commander c) => c.state.slice)` or `CommanderSelector`.
 
 5. TESTING:
-   - For orchestrator tests: use `commanderTest<Commander, State, Effect>` from `package:flutter_commander/testing.dart` (declarative states, side effects, seeding, and auto-disposal without ProviderContainer overrides).
+   - For orchestrator tests: use `commanderTest<Commander, Intent, State, Effect>` from `package:commander_test/commander_test.dart` (declarative states, side effects, seeding, and auto-disposal without ProviderContainer overrides).
    - For atomic command tests: use `TestCommandScope<State, Effect>` to execute commands directly: `await command.execute(testScope, intent)` with synchronous assertions.
 ```
 
@@ -89,7 +89,7 @@ Riverpod is a popular reactive dependency and state management library, but deve
 
 | `flutter_riverpod` | `flutter_commander` | Key Architectural Advantage |
 | :--- | :--- | :--- |
-| `Notifier<State>` / `AsyncNotifier<State>` | `Commander<State, Effect>` | Formal distinction between persistent state data and one-shot effects. |
+| `Notifier<State>` / `AsyncNotifier<State>` | `Commander<Intent, State, Effect>` | Formal distinction between persistent state data and one-shot effects. |
 | Public methods on Notifier (`notifier.pay()`) | `CommandIntent` dispatch | Decouples caller from implementation; easy to log, queue, or intercept. |
 | Global top-level provider variables | Scoped or global `CommanderScope` | Prevents hidden global state; respects the Flutter widget tree lifecycle. |
 | `ConsumerWidget` / `WidgetRef` everywhere | `CommanderView` or standard `StatelessWidget` | Zero widget boilerplate; no need to extend `ConsumerWidget`. |
@@ -115,9 +115,10 @@ class CartNotifier extends Notifier<CartState> {
 }
 
 // ✅ AFTER (Commander: Immutable Intents)
-class AddItemIntent extends CommandIntent { final String item; const AddItemIntent(this.item); }
-class CheckoutIntent extends CommandIntent { const CheckoutIntent(); }
-class SearchIntent extends CommandIntent { final String query; const SearchIntent(this.query); }
+sealed class CartIntent extends CommandIntent { const CartIntent(); }
+class AddItemIntent extends CartIntent { final String item; const AddItemIntent(this.item); }
+class CheckoutIntent extends CartIntent { const CheckoutIntent(); }
+class SearchIntent extends CartIntent { final String query; const SearchIntent(this.query); }
 ```
 
 ---
@@ -210,7 +211,7 @@ class CheckoutCommand extends Command<CheckoutIntent, CartState, CartEffect> {
 The `Commander` wires together formal commands and provides an inline DSL for simple UI state updates:
 
 ```dart
-class CartCommander extends Commander<CartState, CartEffect> {
+class CartCommander extends Commander<CartIntent, CartState, CartEffect> {
   CartCommander(PaymentService paymentService) : super(const CartState()) {
     // 1. Bind formal isolated use cases
     bind(CheckoutCommand(paymentService));
@@ -272,7 +273,7 @@ CommanderScope<CartCommander>(
 )
 
 // The Page extends CommanderView: Pure Flutter widget, zero Consumer boilerplate!
-class CartPage extends CommanderView<CartCommander, CartState, CartEffect> {
+class CartPage extends CommanderView<CartCommander, CartIntent, CartState, CartEffect> {
   const CartPage({super.key});
 
   // Replaces ref.listen: dedicated one-shot effect handler with auto-mounted context check
@@ -303,7 +304,7 @@ class CartPage extends CommanderView<CartCommander, CartState, CartEffect> {
               itemBuilder: (context, index) => ListTile(title: Text(state.items[index])),
             ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.dispatch<CartCommander>(const CheckoutIntent()),
+        onPressed: () => dispatch(context, const CheckoutIntent()),
         child: const Icon(Icons.payment),
       ),
     );
@@ -348,9 +349,9 @@ test('checkout updates state and clears cart', () async {
 });
 
 // ✅ AFTER (Commander: Zero ProviderContainer, declarative states & effects)
-import 'package:flutter_commander/testing.dart';
+import 'package:commander_test/commander_test.dart';
 
-commanderTest<CartCommander, CartState, CartEffect>(
+commanderTest<CartCommander, CartIntent, CartState, CartEffect>(
   'checkout updates state, clears cart and emits confirmation',
   build: () => CartCommander(MockPaymentService()),
   seed: () => const CartState(items: ['MacBook Pro']),

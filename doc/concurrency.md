@@ -1,14 +1,14 @@
-# Declarative Concurrency Control & Execution Policies ⚡
+# Declarative Concurrency, Middleware & Resilience ⚡
 
-In modern Flutter applications, managing asynchronous race conditions, rapid button taps, debounced searches, and sequential queues often leads to brittle stream pipelines or bloated state machines.
+In modern Flutter applications, managing asynchronous race conditions, rapid button taps, debounced searches, rate limits, retries, and sequential queues often leads to brittle stream pipelines or bloated state machines.
 
-`flutter_commander` solves concurrency declaratively at the use-case level using **`ExecutionPolicy`**.
+`flutter_commander` v2.0.0 solves these concerns declaratively at the command level using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
 
 ---
 
 ## The Execution Policies
 
-Each isolated `Command` declares its concurrency policy via the `policy` getter:
+Each isolated `Command` declares its concurrency policy via the `policy` getter (lowercase enum values only in v2.0.0; uppercase aliases `DROP`/`RESTART`/`QUEUE`/`CONCURRENT` were removed):
 
 | Policy | Behavior | Typical Use Case |
 | :--- | :--- | :--- |
@@ -30,12 +30,17 @@ class CheckoutCommand extends Command<CheckoutIntent, CartState, CartEffect> {
   ExecutionPolicy get policy => ExecutionPolicy.drop;
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, CheckoutIntent intent) async {
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    CheckoutIntent intent,
+  ) async {
     scope.updateState((s) => s.copyWith(isCheckingOut: true));
     try {
       final orderId = await _paymentService.pay(scope.state.items);
       scope.updateState((s) => s.copyWith(isCheckingOut: false, items: const []));
       scope.emitSideEffect(OrderConfirmedEffect(orderId));
+      // Chain a follow-up intent directly from the command:
+      scope.dispatch(TrackAnalyticsIntent('order_completed:$orderId'));
     } catch (e) {
       scope.updateState((s) => s.copyWith(isCheckingOut: false));
       scope.emitSideEffect(ShowToastEffect('Payment failed: $e'));
@@ -48,66 +53,124 @@ class CheckoutCommand extends Command<CheckoutIntent, CartState, CartEffect> {
 
 ## 2. `ExecutionPolicy.restart` + `debounce` (Live Search)
 
-Pairing `restart` with `debounce` creates a rock-solid type-ahead search with cooperative cancellation:
+Pairing `restart` with `debounce` creates a responsive type-ahead search with cooperative cancellation:
 
 ```dart
-class SearchProductsCommand extends Command<SearchIntent, CartState, CartEffect> {
+class SearchProductsCommand
+    extends Command<SearchProductsIntent, CartState, CartEffect> {
   final CatalogService _catalog;
   SearchProductsCommand(this._catalog);
 
   @override
   ExecutionPolicy get policy => ExecutionPolicy.restart;
 
-  // Wait for 300ms of user typing inactivity before firing:
+  // Wait for 300ms of inactivity before firing:
   @override
   Duration? get debounce => const Duration(milliseconds: 300);
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, SearchIntent intent) async {
-    // If the user types before 300ms or a new query arrives, 
-    // the previous request is cancelled cooperatively via scope.cancellationToken
-    final results = await _catalog.search(intent.query, token: scope.cancellationToken);
-    
-    // Check if cancelled before applying state:
-    if (!scope.cancellationToken.isCancelled) {
-      scope.updateState((s) => s.copyWith(searchResults: results));
-    }
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    SearchProductsIntent intent,
+  ) async {
+    // Race the future against cooperative cancellation:
+    final results = await scope.race(
+      _catalog.search(intent.query, token: scope.cancellationToken),
+    );
+    scope.updateState((s) => s.copyWith(searchResults: results));
   }
 }
 ```
 
 ---
 
-## 3. Granular Keyed Concurrency (`concurrencyKey`)
+## 3. `throttle` & `retry` (`RetryPolicy`)
 
-By default, an `ExecutionPolicy` applies to all invocations of that command type. With `concurrencyKey`, you can isolate policies per entity (e.g. dropping duplicate taps on the **same product** while allowing different products in parallel):
+### Throttling Rapid Events
+
+Use `throttle` to execute immediately on the first invocation and ignore subsequent calls until the cooldown elapses (ideal for refresh buttons, scroll pagination, or haptic events):
+
+```dart
+class RefreshFeedCommand extends Command<RefreshIntent, FeedState, FeedEffect> {
+  @override
+  Duration? get throttle => const Duration(seconds: 2);
+
+  @override
+  Future<void> execute(
+    CommandScope<FeedState, FeedEffect> scope,
+    RefreshIntent intent,
+  ) async {
+    final items = await _repo.fetchLatest();
+    scope.updateState((s) => s.copyWith(items: items));
+  }
+}
+```
+
+### Automatic Retries with `RetryPolicy`
+
+Configure declarative retries with backoff directly on commands that talk to flaky networks:
+
+```dart
+class SyncOrdersCommand extends Command<SyncOrdersIntent, CartState, CartEffect> {
+  @override
+  RetryPolicy? get retry => const RetryPolicy(
+    maxAttempts: 3,
+    delay: Duration(milliseconds: 500),
+  );
+
+  @override
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    SyncOrdersIntent intent,
+  ) async {
+    await _api.syncOrders();
+  }
+}
+```
+
+---
+
+## 4. Granular Keyed Concurrency (`concurrencyKey`)
+
+Scope an `ExecutionPolicy` per entity ID (e.g., dropping duplicate taps on the **same product** while allowing different products in parallel):
 
 ```dart
 class AddToCartCommand extends Command<AddToCartIntent, CartState, CartEffect> {
   @override
   ExecutionPolicy get policy => ExecutionPolicy.drop;
 
-  // Concurrency policy is isolated per product ID:
   @override
   Object? concurrencyKey(AddToCartIntent intent) => intent.productId;
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, AddToCartIntent intent) async {
-    await Future.delayed(const Duration(milliseconds: 200));
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    AddToCartIntent intent,
+  ) async {
+    await scope.sleep(const Duration(milliseconds: 200));
     scope.updateState((s) => s.copyWith(items: [...s.items, intent.productId]));
     scope.emitSideEffect(ShowToastEffect('Product ${intent.productId} added'));
   }
 }
 ```
 
+Check whether a command (optionally for a specific key) is currently active:
+
+```dart
+final isAddingMacBook = commander.isRunning<AddToCartCommand>('macbook-pro');
+final activeCount = commander.activeExecutionCount;
+final status = commander.executionStatus;
+```
+
 ---
 
-## 4. `ExecutionPolicy.queue` (Ordered Telemetry Sync)
+## 5. `ExecutionPolicy.queue` (Ordered Telemetry Sync)
 
 Guarantees sequential FIFO execution:
 
 ```dart
-class TrackAnalyticsCommand extends Command<TrackAnalyticsIntent, CartState, CartEffect> {
+class TrackAnalyticsCommand
+    extends Command<TrackAnalyticsIntent, CartState, CartEffect> {
   final AnalyticsService _analytics;
   TrackAnalyticsCommand(this._analytics);
 
@@ -115,7 +178,10 @@ class TrackAnalyticsCommand extends Command<TrackAnalyticsIntent, CartState, Car
   ExecutionPolicy get policy => ExecutionPolicy.queue;
 
   @override
-  Future<void> execute(CommandScope<CartState, CartEffect> scope, TrackAnalyticsIntent intent) async {
+  Future<void> execute(
+    CommandScope<CartState, CartEffect> scope,
+    TrackAnalyticsIntent intent,
+  ) async {
     await _analytics.logEvent(intent.event);
   }
 }
@@ -123,25 +189,55 @@ class TrackAnalyticsCommand extends Command<TrackAnalyticsIntent, CartState, Car
 
 ---
 
-## 5. Cooperative Cancellation & Scope Utilities
+## 6. `CommandMiddleware` Pipeline
 
-`CommandScope` equips commands with first-class helpers for graceful cooperative cancellation and resource management:
+Intercept, wrap, guard, or short-circuit command executions cleanly with `CommandMiddleware`:
+
+```dart
+class AuthGuardMiddleware extends CommandMiddleware {
+  const AuthGuardMiddleware(this.isAuthenticated);
+  final bool Function() isAuthenticated;
+
+  @override
+  Future<void> call(
+    CommandExecutionContext context,
+    Future<void> Function() next,
+  ) async {
+    if (!isAuthenticated()) {
+      return; // Short-circuit command execution
+    }
+    await next();
+  }
+}
+```
+
+---
+
+## 7. Cooperative Cancellation & `CommandScope` Utilities
 
 | Method / Getter | Description |
 | :--- | :--- |
-| `scope.isCancelled` | Boolean indicating whether cancellation has been requested (e.g. via restart or disposal). |
-| `scope.throwIfCancelled()` | Throws `CancellationException` immediately if cancellation was requested. |
-| `scope.withCancellation(future)` | Races `future` against cancellation; immediately throws `CancellationException` if cancelled without waiting for the future to finish. |
-| `scope.runCancellable(fn)` | Runs synchronous or async computation, automatically racing async futures against cancellation. |
-| `scope.sleep(duration)` | Cancellable delay; aborts immediately rather than blocking until the duration expires. |
-| `scope.listen(stream, ...)` | Subscribes to a stream and automatically cancels the subscription upon command cancellation or disposal. |
+| `scope.isCancelled` | `true` once cancellation has been requested (via `restart` or `dispose`). |
+| `scope.throwIfCancelled()` | Throws `CancellationException` immediately if cancelled. |
+| `scope.race(future)` | Races `future` against cancellation; replaces v1's removed `withCancellation`. Immediately throws `CancellationException` if cancelled without waiting for `future`. |
+| `scope.runCancellable(fn)` | Runs sync or async computation, racing async futures against cancellation. |
+| `scope.sleep(duration)` | Cancellable delay that aborts immediately on cancellation. |
+| `scope.dispatch(intent)` | Chains a follow-up intent through the owning commander (recorded in `TestCommandScope.dispatchedIntents` during tests). |
+| `scope.listen(stream, ...)` | Subscribes to a stream while **retaining the subscription for the active command lifetime**, automatically cancelling it on `restart` or commander `dispose`. |
 | `scope.forEach(stream, onData: ...)` | Consumes a stream until completed or cancelled, cleaning up automatically. |
-| `scope.attach(onCancel)` | Registers a cleanup teardown callback invoked if the command is cancelled. |
+| `scope.attach(onCancel)` | Registers a teardown callback invoked when the command is cancelled. |
 
-### Example: Live Streaming with Auto-Cancellation
+### `scope.listen` Lifecycle Under `restart` and `dispose`
+
+Unlike manual `StreamSubscription` fields that are easy to leak, subscriptions created via `scope.listen(...)` are owned by the command execution scope:
+
+* The subscription stays **retained and active** even after `execute()` returns (so you do not need to block the command runner with `await`).
+* When a new intent triggers **`ExecutionPolicy.restart`**, the previous subscription is automatically cancelled before the new execution begins.
+* When the owning `Commander` is **disposed**, all active `scope.listen` subscriptions are automatically cancelled.
 
 ```dart
-class StreamStockQuotesCommand extends Command<WatchQuotesIntent, StockState, StockEffect> {
+class StreamStockQuotesCommand
+    extends Command<WatchQuotesIntent, StockState, StockEffect> {
   final StockRepository _repository;
   StreamStockQuotesCommand(this._repository);
 
@@ -149,8 +245,10 @@ class StreamStockQuotesCommand extends Command<WatchQuotesIntent, StockState, St
   ExecutionPolicy get policy => ExecutionPolicy.restart;
 
   @override
-  Future<void> execute(CommandScope<StockState, StockEffect> scope, WatchQuotesIntent intent) async {
-    // Automatically cancels the subscription when a new intent arrives or on disposal:
+  Future<void> execute(
+    CommandScope<StockState, StockEffect> scope,
+    WatchQuotesIntent intent,
+  ) async {
     scope.listen<StockQuote>(
       _repository.quoteStream(intent.symbol),
       onData: (quote) {
@@ -163,4 +261,3 @@ class StreamStockQuotesCommand extends Command<WatchQuotesIntent, StockState, St
   }
 }
 ```
-

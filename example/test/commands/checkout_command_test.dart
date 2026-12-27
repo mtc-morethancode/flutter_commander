@@ -1,4 +1,4 @@
-import 'package:flutter_commander/flutter_commander.dart';
+import 'package:commander_test/commander_test.dart';
 import 'package:flutter_commander_example/src/core/models/order.dart';
 import 'package:flutter_commander_example/src/core/services/payment_service.dart';
 import 'package:flutter_commander_example/src/features/shop/commands/checkout_command.dart';

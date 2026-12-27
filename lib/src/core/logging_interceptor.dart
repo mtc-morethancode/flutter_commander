@@ -51,6 +51,22 @@ class LoggingCommandInterceptor extends CommandInterceptor {
   }
 
   @override
+  void onIntentDropped(
+      Command<dynamic, dynamic, dynamic> command, CommandIntent intent) {
+    _log(
+      '[flutter_commander] [Dropped] ${intent.runtimeType} -> [Command] ${command.runtimeType}',
+    );
+  }
+
+  @override
+  void onCommandRestarted(
+      Command<dynamic, dynamic, dynamic> command, CommandIntent intent) {
+    _log(
+      '[flutter_commander] [Restarted] ${intent.runtimeType} -> [Command] ${command.runtimeType}',
+    );
+  }
+
+  @override
   void onStateChanged(dynamic oldState, dynamic newState) {
     if (logStates) {
       _log('[flutter_commander] [State] $newState');

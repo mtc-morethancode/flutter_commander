@@ -50,7 +50,7 @@ class QueuedSlowCommand
   }
 }
 
-class DummyCommander extends Commander<DummyState, DummyEffect> {
+class DummyCommander extends Commander<CommandIntent, DummyState, DummyEffect> {
   DummyCommander() : super(const DummyState(0)) {
     bind(BaseIntentCommand());
     bind(QueuedSlowCommand());
@@ -321,18 +321,13 @@ void main() {
       commander2.dispose();
     });
 
-    test(
-        'Additional edge cases: contains, isDisposed, TestCommandScope initialState, InlineCommand toString',
+    test('Additional edge cases: contains, isDisposed, InlineCommand toString',
         () {
       final registry = CommandRegistry<DummyState, DummyEffect>();
       registry.registerInline<DerivedIntent>((scope, intent) {});
       expect(registry.contains<DerivedIntent>(), isTrue);
       final inlineCmd = registry.find(const DerivedIntent());
       expect(inlineCmd.toString(), contains('InlineCommand'));
-
-      final testScope =
-          TestCommandScope<DummyState, DummyEffect>(const DummyState(42));
-      expect(testScope.initialState, equals(const DummyState(42)));
 
       final commander = DummyCommander();
       expect(commander.isDisposed, isFalse);
@@ -367,7 +362,8 @@ class QueuedFailingCommand
   }
 }
 
-class CommanderWithFailingQueue extends Commander<DummyState, DummyEffect> {
+class CommanderWithFailingQueue
+    extends Commander<CommandIntent, DummyState, DummyEffect> {
   CommanderWithFailingQueue() : super(const DummyState(0)) {
     bind(QueuedFailingCommand());
   }

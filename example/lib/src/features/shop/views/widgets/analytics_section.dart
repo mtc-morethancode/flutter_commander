@@ -19,7 +19,7 @@ class AnalyticsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'FIFO Analytics Queue (ExecutionPolicy.QUEUE)',
+              'FIFO Analytics Queue (ExecutionPolicy.queue)',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 4),

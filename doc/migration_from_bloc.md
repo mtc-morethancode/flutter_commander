@@ -16,7 +16,7 @@ Your task is to refactor the provided BLoC feature from `flutter_bloc` to `flutt
 
 Follow these strict migration rules:
 1. DOMAIN LAYER:
-   - Convert all `BlocEvent` classes into immutable `CommandIntent` subclasses.
+   - Convert all `BlocEvent` classes into immutable `CommandIntent` subclasses under a `sealed class [Feature]Intent extends CommandIntent`.
    - Separate persistent presentation data into an immutable `State` class.
    - Extract ephemeral events (navigation, SnackBars, dialogs, toasts, one-off alerts) out of the state into a `sealed class` of one-shot `SideEffect`s. Never store navigation or error flags in State.
 
@@ -30,20 +30,20 @@ Follow these strict migration rules:
    - For trivial UI mutations (e.g. toggles, tab switches), use the inline DSL `on<Intent>((scope, intent) => ...)` inside the `Commander`.
 
 3. ORCHESTRATOR:
-   - Define a `class [Feature]Commander extends Commander<[Feature]State, [Feature]Effect>`.
+   - Define a `class [Feature]Commander extends Commander<[Feature]Intent, [Feature]State, [Feature]Effect>`.
    - Register commands using `bind(MyCommand(...))` in the constructor.
    - Implement `onError` if centralized error telemetry (e.g. Crashlytics/Sentry) is needed.
 
 4. UI LAYER:
    - Replace `BlocProvider` with `CommanderScope<[Feature]Commander>`.
-   - Replace `BlocConsumer` or nested `BlocListener` + `BlocBuilder` with `CommanderView<[Feature]Commander, State, Effect>`.
+   - Replace `BlocConsumer` or nested `BlocListener` + `BlocBuilder` with `CommanderView<[Feature]Commander, [Feature]Intent, State, Effect>`.
    - Replace `buildWhen` with `shouldRebuild(previous, current)`.
    - Put one-shot UI logic (SnackBars, dialogs, route navigation) inside `onEffect: (context, effect)`. Note that `CommanderView` automatically validates that the widget is mounted before executing `onEffect`.
-   - Replace `context.read<Bloc>().add(Event())` with `context.dispatch<[Feature]Commander>(Intent())`.
+   - Replace `context.read<Bloc>().add(Event())` with `context.commander<[Feature]Commander>().dispatch(Intent())` (or `dispatch(context, Intent())` inside `CommanderView`).
    - For granular sub-tree rebuilding, use `CommanderSelector` or `context.select(([Feature]Commander c) => c.state.slice)`.
 
 5. TESTING:
-   - For orchestrator tests: use `commanderTest<Commander, State, Effect>` from `package:flutter_commander/testing.dart` (1:1 drop-in for `blocTest` with native side effects, error assertions, and state seeding).
+   - For orchestrator tests: use `commanderTest<Commander, Intent, State, Effect>` from `package:commander_test/commander_test.dart` (1:1 drop-in for `blocTest` with native side effects, error assertions, and state seeding).
    - For atomic command tests: use `TestCommandScope<State, Effect>`. Execute commands directly with `await command.execute(testScope, intent)` and assert on `testScope.states` and `testScope.effects`.
 ```
 
@@ -87,7 +87,7 @@ While BLoC popularized unidirectional data flow in Flutter, enterprise productio
 | `flutter_bloc` | `flutter_commander` | Key Architectural Advantage |
 | :--- | :--- | :--- |
 | `BlocEvent` | `CommandIntent` | Same immutable intent model. |
-| `Bloc<Event, State>` | `Commander<State, Effect>` | Eliminates god-blocs by delegating use cases to standalone `Command` classes. |
+| `Bloc<Event, State>` | `Commander<Intent, State, Effect>` | Eliminates god-blocs by delegating use cases to standalone `Command` classes. |
 | `on<Event>((event, emit) async { ... })` | `bind(MyCommand())` or `on<Intent>((scope, intent) => ...)` | Single Responsibility Principle: 1 Command = 1 Use Case. |
 | `bloc_concurrency` (`droppable()`, `restartable()`, `sequential()`) | `ExecutionPolicy` (`drop`, `restart`, `queue`, `concurrent`) | **Zero RxDart dependency**. Declarative concurrency built into each Command. |
 | Ephemeral flags in State (`errorMessage`, `orderSuccess: true`) | `emitSideEffect(MyEffect())` | **Pure MVI**: Side-effects travel on a dedicated broadcast stream; no ghost effects on widget rebuild. |
@@ -97,7 +97,7 @@ While BLoC popularized unidirectional data flow in Flutter, enterprise productio
 | `BlocListener` | `CommanderListener` | Dedicated listener strictly for one-shot effects (with auto mounted check). |
 | `BlocConsumer` / Nested Listener+Builder | `CommanderView` | **Zero nesting**: Provides `state`, `onEffect`, and `shouldRebuild` in one unified widget. |
 | `buildWhen: (prev, curr) => ...` | `shouldRebuild: (prev, curr) => ...` | Granular rebuild filtering without boilerplate. |
-| `context.read<B>().add(Event())` | `context.dispatch<C>(Intent())` | Fire-and-forget intention dispatch. |
+| `context.read<B>().add(Event())` | `context.commander<C>().dispatch(Intent())` | Fire-and-forget intention dispatch. |
 | `blocTest` | `commanderTest` / `TestCommandScope` | **Direct 1:1 drop-in harness** (with native side-effects, error assertions, seeding) + atomic synchronous command test scope. |
 
 ---
@@ -116,9 +116,10 @@ class CheckoutEvent extends CartEvent {}
 class SearchEvent extends CartEvent { final String query; SearchEvent(this.query); }
 
 // ✅ AFTER (Commander)
-class AddItemIntent extends CommandIntent { final String item; const AddItemIntent(this.item); }
-class CheckoutIntent extends CommandIntent { const CheckoutIntent(); }
-class SearchIntent extends CommandIntent { final String query; const SearchIntent(this.query); }
+sealed class CartIntent extends CommandIntent { const CartIntent(); }
+class AddItemIntent extends CartIntent { final String item; const AddItemIntent(this.item); }
+class CheckoutIntent extends CartIntent { const CheckoutIntent(); }
+class SearchIntent extends CartIntent { final String query; const SearchIntent(this.query); }
 ```
 
 ---
@@ -238,7 +239,7 @@ class CheckoutCommand extends Command<CheckoutIntent, CartState, CartEffect> {
 The `Commander` acts as a lean orchestrator. It binds formal commands and provides an inline DSL for simple UI state changes:
 
 ```dart
-class CartCommander extends Commander<CartState, CartEffect> {
+class CartCommander extends Commander<CartIntent, CartState, CartEffect> {
   CartCommander({
     required PaymentService paymentService,
     required CatalogService catalogService,
@@ -314,7 +315,7 @@ CommanderScope<CartCommander>(
 )
 
 // The Page extends CommanderView: Zero nested pyramids!
-class CartPage extends CommanderView<CartCommander, CartState, CartEffect> {
+class CartPage extends CommanderView<CartCommander, CartIntent, CartState, CartEffect> {
   const CartPage({super.key});
 
   // Replaces buildWhen: Optional fine-grained rebuild filter
@@ -346,7 +347,7 @@ class CartPage extends CommanderView<CartCommander, CartState, CartEffect> {
               itemBuilder: (context, index) => ListTile(title: Text(state.items[index])),
             ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.dispatch<CartCommander>(const CheckoutIntent()),
+        onPressed: () => dispatch(context, const CheckoutIntent()),
         child: const Icon(Icons.payment),
       ),
     );
@@ -392,9 +393,9 @@ blocTest<CartBloc, CartState>(
 );
 
 // ✅ AFTER (Commander: Native side-effect testing & declarative ergonomics)
-import 'package:flutter_commander/testing.dart';
+import 'package:commander_test/commander_test.dart';
 
-commanderTest<CartCommander, CartState, CartEffect>(
+commanderTest<CartCommander, CartIntent, CartState, CartEffect>(
   'emits isCheckingOut and OrderConfirmedEffect when checkout succeeds',
   build: () => CartCommander(MockPaymentService()),
   seed: () => const CartState(items: ['MacBook Pro']),

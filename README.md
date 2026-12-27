@@ -6,11 +6,11 @@
 
 <p align="center">
   <b>Enterprise MVI + Command Pattern architecture for Flutter.</b><br>
-  Declarative concurrency, strict decoupling, one-shot side effects, and zero code generation.
+  Strictly typed intents, declarative concurrency, one-shot side effects, and zero code generation.
 </p>
 
 <p align="center">
-  <a href="https://pub.dev/packages/flutter_commander"><img src="https://img.shields.io/badge/pub-v1.0.0-blue.svg" alt="pub package" /></a>
+  <a href="https://pub.dev/packages/flutter_commander"><img src="https://img.shields.io/badge/pub-v2.0.0-blue.svg" alt="pub package" /></a>
   <a href="https://dart.dev"><img src="https://img.shields.io/badge/Dart-3.0+-0175C2.svg" alt="Dart SDK" /></a>
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.10+-02569B.svg" alt="Flutter" /></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
@@ -22,26 +22,30 @@
 
 ```bash
 flutter pub add flutter_commander
+flutter pub add --dev commander_test
 ```
+
+> **Upgrading from v1.x?** See the [**v1 to v2.0.0 Migration Guide**](doc/migration_v1_to_v2.md).
 
 ---
 
 ## ✨ Why `flutter_commander`?
 
-* 🎯 **Atomic Single-Responsibility Commands:** Break complex business domains into isolated, reusable `Command` classes. Each action owns its logic, dependencies, and execution rules.
-* ⚡ **Declarative Concurrency Control:** Solve race conditions, double-tap prevention, debounced live search, and sequential queues natively using `ExecutionPolicy` with zero stream boilerplate.
-* 🔔 **First-Class One-Shot SideEffects:** Handle dialogs, SnackBars, and navigation via a dedicated broadcast channel with automatic cold-start FIFO buffering and mounted-context verification.
-* 🧼 **Ergonomic UI with `CommanderView`:** Say goodbye to nested builder pyramids. Render state, listen to effects, and filter rebuilds in a single clean widget.
-* 🧩 **Composable Mixins:** Add zero-flicker state persistence (`SavedStateMixin`) and comprehensive undo/redo time-travel (`UndoRedoMixin`) via idiomatic Dart 3 mixins.
-* 🧪 **Two-Tier Testing (Declarative & Atomic):** Test entire orchestrators with `commanderTest` (declarative states, side-effects, seeding, and auto-disposal) or test isolated commands with `TestCommandScope`—100% deterministic and streamless.
-* 🏛️ **Engineered for TDD, SDD & AI Pair-Programming:** Isolated command units and deterministic test contracts eliminate flakiness, making test-driven development and AI coding assistants fast and reliable.
+* 🔒 **Strictly Typed Intent Hierarchies:** Parameterize `Commander<I extends CommandIntent, S, E>` with a sealed intent base class so invalid dispatches are caught at compile time.
+* 🎯 **Atomic Single-Responsibility Commands:** Break complex business domains into isolated, reusable `Command` classes with built-in `CommandMiddleware`, `throttle`, `debounce`, and `retry` (`RetryPolicy`).
+* ⚡ **Declarative Concurrency Control:** Solve race conditions, double-tap prevention, debounced live search, and sequential queues natively using `ExecutionPolicy` (`drop`, `restart`, `queue`, `concurrent`) with zero stream boilerplate.
+* 🔔 **First-Class One-Shot SideEffects:** Handle dialogs, SnackBars, and navigation via a dedicated broadcast channel with automatic cold-start FIFO buffering and mounted-context verification—or opt out with `SimpleCommander<I, S>` for side-effect-free state.
+* 🧼 **Ergonomic UI with `CommanderView` & `CommanderViewMixin`:** Render state, listen to effects, and filter rebuilds in a single clean widget. Use `MultiCommanderScope` with `CommanderProvider` (and `lazy: true`) for clean multi-feature scoping.
+* 🧩 **Composable Mixins:** Add zero-flicker state persistence (`SavedStateMixin<I, S, E>`) and undo/redo time-travel (`UndoRedoMixin<I, S, E>`) via idiomatic Dart 3 mixins.
+* 🧪 **Dedicated Testing Package (`commander_test`):** Production builds ship with zero test dependencies (`test_api`/`matcher` removed). Test orchestrators with `commanderTest` (including `elapse` via `fakeAsync` and `strictEffects: true`), isolate commands with `TestCommandScope`, and stub widgets with `FakeCommander`.
+* 🔭 **Runtime Introspection & AI-Native Tooling:** Inspect `registeredCommands`, `describe()`, `isRunning<T>([key])`, `activeExecutionCount`, `executionStatus`, and debug VM Service Extensions (`ext.flutter_commander.list`, `inspect`, `snapshot`). Ships with [`AGENTS.md`](AGENTS.md) and [`llms.txt`](website/public/llms.txt).
 * 🚫 **Zero Code Generation:** 100% pure Dart 3. Instant compilation, crystal-clear stack traces, and maximum developer velocity.
 
 ---
 
 ## ⚡ 3-Minute Quickstart
 
-Here is the complete unidirectional MVI flow in a single, self-contained 50-line snippet using **`CommanderView`**:
+Here is the complete unidirectional MVI flow in a single, self-contained snippet using strictly typed intents and **`CommanderView`**:
 
 ```dart
 import 'package:flutter/material.dart';
@@ -53,35 +57,50 @@ class CounterState {
   const CounterState([this.count = 0]);
 }
 
-sealed class CounterEffect { const CounterEffect(); }
+sealed class CounterEffect {
+  const CounterEffect();
+}
+
 class ShowToastEffect extends CounterEffect {
   final String message;
   const ShowToastEffect(this.message);
 }
 
-// 2. Intent
-class IncrementIntent extends CommandIntent { const IncrementIntent(); }
+// 2. Strictly Typed Sealed Intent Hierarchy
+sealed class CounterIntent extends CommandIntent {
+  const CounterIntent();
+}
+
+class IncrementIntent extends CounterIntent {
+  const IncrementIntent();
+}
 
 // 3. Commander Orchestrator (Inline DSL)
-class CounterCommander extends Commander<CounterState, CounterEffect> {
+class CounterCommander
+    extends Commander<CounterIntent, CounterState, CounterEffect> {
   CounterCommander() : super(const CounterState()) {
     on<IncrementIntent>((scope, intent) {
       scope.updateState((s) => CounterState(s.count + 1));
       if (state.count % 5 == 0) {
-        scope.emitSideEffect(ShowToastEffect('Milestone reached: ${state.count}!'));
+        scope.emitSideEffect(
+          ShowToastEffect('Milestone reached: ${state.count}!'),
+        );
       }
     });
   }
 }
 
 // 4. Reactive UI with CommanderView (Zero nested builders!)
-class CounterPage extends CommanderView<CounterCommander, CounterState, CounterEffect> {
+class CounterPage
+    extends CommanderView<CounterCommander, CounterIntent, CounterState, CounterEffect> {
   const CounterPage({super.key});
 
   @override
   void onEffect(BuildContext context, CounterEffect effect) {
     if (effect is ShowToastEffect) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(effect.message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(effect.message)),
+      );
     }
   }
 
@@ -93,7 +112,8 @@ class CounterPage extends CommanderView<CounterCommander, CounterState, CounterE
         child: Text('Count: ${state.count}', style: const TextStyle(fontSize: 32)),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.dispatch<CounterCommander>(const IncrementIntent()),
+        onPressed: () =>
+            context.commander<CounterCommander>().dispatch(const IncrementIntent()),
         child: const Icon(Icons.add),
       ),
     );
@@ -112,13 +132,13 @@ void main() {
 }
 ```
 
-That's it! Strict unidirectional flow, persistent presentation state, first-class one-shot side effects, and clean, declarative UI with zero nesting.
+> **Tip:** Don't need one-shot side effects for a feature? Extend `SimpleCommander<I, S>` and pair it with `SimpleCommanderView<C, I, S>`. For `StatefulWidget` screens that own local controllers (`TextEditingController`, `ScrollController`), mix in `CommanderViewMixin<W, C, I, S, E>`.
 
 ---
 
 ## 🏛️ Engineering Excellence: TDD, SDD, XP & AI Pair-Programming
 
-`flutter_commander` is intentionally built around battle-tested software engineering disciplines: **Test-Driven Development (TDD)**, **Spec-Driven Development (SDD)**, and **Extreme Programming (XP)**. This architectural clarity makes Commander remarkably intuitive for human engineering teams and highly effective when collaborating with modern AI coding agents.
+`flutter_commander` v2.0.0 is designed for **Test-Driven Development (TDD)**, **Spec-Driven Development (SDD)**, and **AI coding agents**:
 
 ```
    ┌────────────────────────────────────────────────────────┐
@@ -139,14 +159,12 @@ That's it! Strict unidirectional flow, persistent presentation state, first-clas
    └────────────────────────────────────────────────────────┘
 ```
 
-### 1. Spec-Driven Development (SDD): Executable Contracts
-In traditional development, specifications are often written in static documentation that quickly drifts out of sync with the actual codebase. In SDD, **the specification is the test itself**.
-
-Because [`commanderTest`](#a-orchestrator-testing-commandertest) declaratively describes the complete behavior of a use case, it acts as an unambiguous, machine-executable contract:
+### Executable Contracts with `commander_test`
 
 ```dart
-// The Specification Contract for a Checkout flow:
-commanderTest<ShopCommander, ShopState, ShopEffect>(
+import 'package:commander_test/commander_test.dart';
+
+commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
   'Given an active cart, when checkout succeeds, transitions to loading then confirms order',
   build: () => ShopCommander(paymentService: mockPaymentService),
   seed: () => ShopState.cart(items: [itemA]),
@@ -158,50 +176,35 @@ commanderTest<ShopCommander, ShopState, ShopEffect>(
   expectEffects: () => [
     const ShopEffect.showSnackBar('Order placed successfully!'),
   ],
+  strictEffects: true,
 );
 ```
 
-### 2. Deterministic Test-Driven Development (TDD)
-Commander provides a fast, predictable test harness designed to make the Red-Green-Refactor loop natural and enjoyable:
-* **Red:** Write the `commanderTest` for a new feature. The test fails cleanly because the command or intent is not yet registered.
-* **Green:** Implement the atomic `Command` class with the focused code required to satisfy the contract.
-* **Refactor:** Optimize, clean up, or extract services with complete confidence. The test executes deterministically in milliseconds without artificial delays or flakiness.
+### AI-Native Developer Assets
 
-### 3. Extreme Programming (XP) Values
-* **Simplicity (KISS & YAGNI):** Commands are small, focused classes (typically 20–40 lines). Each action owns its logic, dependencies, and execution rules with zero hidden plumbing.
-* **Rapid Feedback:** Unit tests run instantly. Real-time performance profiling is available out-of-the-box via Flutter DevTools Timeline.
-* **Fearless Refactoring:** Because UI widgets only depend on `Intent` and `State`, you can rewrite or optimize a `Command` without touching any widget code.
-* **Collective Ownership & Pair-Programming:** Standardized, single-responsibility files ensure that any team member—human or AI—can inspect, understand, and enhance any feature immediately.
-
-### 4. Synergy with AI Coding Assistants (AI Pair-Programming)
-When pair-programming with AI agents, Commander's modular structure solves three common friction points in AI-assisted development:
-
-* 📉 **Token Efficiency (Zero Context Bloat):** LLMs perform best on concise, high-signal contexts. In Commander, an AI agent only needs to read the relevant `Intent`, its `Command`, and its test file (~50 lines total)—maximizing attention quality and eliminating context fatigue.
-* 🎯 **Zero Accidental Regressions:** Because each use case is an isolated class, the AI agent **cannot accidentally break** other commands when adding or modifying functionality.
-* 🤖 **Autonomous Red-Green-Refactor Loop:** You provide the `commanderTest` contract as the prompt. The AI agent implements the `Command`, runs `flutter test`, analyzes the deterministic failure output if any, self-corrects, and delivers a green, fully-verified feature.
+* 🤖 [**`AGENTS.md`**](AGENTS.md): Official engineering instructions, canonical v2.0.0 patterns, anti-patterns, and TDD workflows for AI coding agents.
+* 📄 [**`llms.txt`**](website/public/llms.txt): Concise, high-signal v2.0.0 API reference formatted for LLM context windows.
+* 🔬 **Runtime Introspection**: Inspect active commanders, registered commands, and live state snapshots via `commander.describe()` and debug VM Service Extensions (`ext.flutter_commander.list`, `inspect`, `snapshot`).
 
 ---
 
 ## 📖 In-Depth Feature & Architecture Guides
 
-Explore dedicated guides with comprehensive code showcases, real-world patterns, and best practices:
-
 | Guide | Description |
 | :--- | :--- |
-| 🏛️ [**Architecture & Core Concepts**](doc/architecture.md) | Deep dive into MVI flow, presentation state, one-shot side effects, and `CommanderView` UI integration. |
-| ⚡ [**Declarative Concurrency Control**](doc/concurrency.md) | Master `ExecutionPolicy` (`drop`, `restart`, `queue`, `concurrent`) and entity-level `concurrencyKey`. |
-| 🧪 [**Two-Tier Testing Guide**](doc/testing.md) | End-to-end testing with `commanderTest` and isolated, synchronous testing with `TestCommandScope`. |
-| 💾 [**State Persistence**](doc/saved_state.md) | Zero-flicker startup, `SavedStateMixin`, custom disk engines (Hive, SQLite, SecureStorage), and `SavedStateHandle`. |
-| ⏪ [**Time-Travel & Undo/Redo**](doc/undo_redo.md) | Composable history navigation with `UndoRedoMixin`, reactive button states, and `UndoIntent`. |
-| 📊 [**Observability & DevTools**](doc/telemetry.md) | Native Flutter DevTools Timeline profiling (`dart:developer`), lifecycle hooks, and global crash reporting. |
+| 🏛️ [**Architecture & Core Concepts**](doc/architecture.md) | MVI flow, strictly typed intents, `SimpleCommander`, `CommanderView`, `CommanderViewMixin`, `MultiCommanderScope`, and cross-commander helpers. |
+| ⚡ [**Declarative Concurrency Control**](doc/concurrency.md) | `ExecutionPolicy` (`drop`, `restart`, `queue`, `concurrent`), `concurrencyKey`, `debounce`, `throttle`, `retry` (`RetryPolicy`), `scope.race`, `scope.listen`, and `scope.dispatch`. |
+| 🧪 [**Two-Tier Testing Guide**](doc/testing.md) | `package:commander_test`: `commanderTest` (`elapse`, `strictEffects`), `TestCommandScope` (`dispatchedIntents`), and `FakeCommander`. |
+| 💾 [**State Persistence**](doc/saved_state.md) | Zero-flicker startup, `SavedStateMixin<I, S, E>`, serialized async write queue, and `SavedStateHandle`. |
+| ⏪ [**Time-Travel & Undo/Redo**](doc/undo_redo.md) | Composable history navigation with `UndoRedoMixin<I, S, E>`, `shouldRecordState`, `context.undo<C>()`, and `dispatchSystem(const UndoIntent())`. |
+| 📊 [**Observability & DevTools**](doc/telemetry.md) | Timeline profiling (`Command: <Type>`, `Commander: StateUpdate`, `Commander: EmitEffect`), `includeStateDetailsInTracing`, `CommanderObserver`, and VM Service Extensions. |
 
 ---
 
 ## 📚 Ecosystem, Comparison & Migration
 
-Whether you are evaluating architectural options for a new project or migrating an existing app, explore our dedicated guides:
-
-* ⚖️ [**Detailed Architectural Comparison**](doc/comparison.md): An objective side-by-side matrix comparing `flutter_commander` with BLoC and Riverpod.
+* 🚀 [**Migrating from v1.x to v2.0.0**](doc/migration_v1_to_v2.md): Complete breaking-change checklist and before/after snippets.
+* ⚖️ [**Detailed Architectural Comparison**](doc/comparison.md): Side-by-side matrix comparing `flutter_commander` v2.0.0 with BLoC and Riverpod.
 * 📦 [**Migrating from BLoC**](doc/migration_from_bloc.md): Step-by-step migration guide with AI prompts and side-by-side examples.
 * 🌊 [**Migrating from Riverpod**](doc/migration_from_riverpod.md): Step-by-step migration guide from Riverpod providers to Commander.
 * 📖 [**Universal Migration Guide**](doc/migration_guide.md): Universal MVI core principles and transition overview.
@@ -216,7 +219,7 @@ Explore a complete, production-grade e-commerce application in the [`example`](e
 * **`TrackAnalyticsCommand`**: Sequential chronological audit logging via `ExecutionPolicy.queue`.
 * **`ToggleVipDiscountIntent`**: Fast UI-only state mutations using the inline DSL `on<Intent>()`.
 * **`CommanderView` UI**: Clean, non-nested view with mounted effect handling and `context.select` performance optimizations.
-* **Testing Suite**: Declarative orchestrator tests (`commanderTest`) and synchronous atomic unit tests (`TestCommandScope`).
+* **Testing Suite**: Declarative orchestrator tests (`commanderTest`) and synchronous atomic unit tests (`TestCommandScope`) via `commander_test`.
 
 To run the example app locally:
 ```bash

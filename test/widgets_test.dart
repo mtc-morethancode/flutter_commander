@@ -45,7 +45,7 @@ class NotifyEffectIntent extends CommandIntent {
   const NotifyEffectIntent(this.message);
 }
 
-class AppCommander extends Commander<AppState, AppEffect> {
+class AppCommander extends Commander<CommandIntent, AppState, AppEffect> {
   AppCommander() : super(const AppState(count: 0, title: 'App')) {
     on<IncIntent>((scope, intent) {
       scope.updateState((s) => s.copyWith(count: s.count + 1));
@@ -436,7 +436,7 @@ void main() {
                     builder: (context) {
                       return ElevatedButton(
                         onPressed: () {
-                          context.dispatch<AppCommander>(
+                          context.dispatch<AppCommander, CommandIntent>(
                               const SetTitleIntent('Updated!'));
                         },
                         child: const Text('Change Title'),

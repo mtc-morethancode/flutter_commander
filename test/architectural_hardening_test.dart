@@ -53,7 +53,8 @@ class ChangeAgeIntent extends CommandIntent {
   const ChangeAgeIntent(this.age);
 }
 
-class UserProfileCommander extends Commander<UserProfileState, String> {
+class UserProfileCommander
+    extends Commander<CommandIntent, UserProfileState, String> {
   UserProfileCommander()
       : super(const UserProfileState(
           firstName: 'John',
@@ -91,8 +92,8 @@ class IncCounterIntent extends CommandIntent {
 }
 
 class DebouncedPersistenceCommander
-    extends Commander<CounterPersistenceState, void>
-    with SavedStateMixin<CounterPersistenceState, void> {
+    extends Commander<CommandIntent, CounterPersistenceState, void>
+    with SavedStateMixin<CommandIntent, CounterPersistenceState, void> {
   final SavedStateStore _store;
 
   DebouncedPersistenceCommander(this._store)
@@ -121,10 +122,10 @@ class DebouncedPersistenceCommander
 }
 
 class UndoRedoPersistenceCommander
-    extends Commander<CounterPersistenceState, void>
+    extends Commander<CommandIntent, CounterPersistenceState, void>
     with
-        SavedStateMixin<CounterPersistenceState, void>,
-        UndoRedoMixin<CounterPersistenceState, void> {
+        SavedStateMixin<CommandIntent, CounterPersistenceState, void>,
+        UndoRedoMixin<CommandIntent, CounterPersistenceState, void> {
   final SavedStateStore _store;
 
   UndoRedoPersistenceCommander(this._store)
@@ -149,7 +150,7 @@ class UndoRedoPersistenceCommander
       CounterPersistenceState(json['count'] as int? ?? 0);
 }
 
-class BufferedEffectCommander extends Commander<int, String> {
+class BufferedEffectCommander extends Commander<CommandIntent, int, String> {
   BufferedEffectCommander() : super(0) {
     on<ChangeAgeIntent>((scope, intent) {
       scope.emitSideEffect('Age: ${intent.age}');
@@ -158,7 +159,7 @@ class BufferedEffectCommander extends Commander<int, String> {
 }
 
 class BufferViewTestWidget
-    extends CommanderView<BufferedEffectCommander, int, String> {
+    extends CommanderView<BufferedEffectCommander, CommandIntent, int, String> {
   final List<String> receivedEffects;
 
   const BufferViewTestWidget({
@@ -308,6 +309,9 @@ void main() {
       // Abruptly dispose commander (simulating screen pop/unmount)
       commander.dispose();
 
+      // Yield microtask so serialized _writeQueue flushes to store
+      await Future<void>.delayed(Duration.zero);
+
       // State MUST have been flushed to store!
       final saved = store.read('debounced_key');
       expect(saved, isNotNull);
@@ -325,12 +329,16 @@ void main() {
       await commander.dispatch(const IncCounterIntent());
       expect(commander.state.count, equals(2));
 
+      // Yield microtask for serialized _writeQueue
+      await Future<void>.delayed(Duration.zero);
+
       // Store reflects current state (2)
       expect(store.read('undo_redo_key')!['count'], equals(2));
 
       // 2. Perform undo: in-memory state reverts to 1
       commander.undo();
       expect(commander.state.count, equals(1));
+      await Future<void>.delayed(Duration.zero);
 
       // Store MUST be updated to reflect the undone state (1), not left stale at 2!
       final restoredFromDisk = store.read('undo_redo_key');
@@ -340,6 +348,7 @@ void main() {
       // 3. Perform redo: in-memory state returns to 2
       commander.redo();
       expect(commander.state.count, equals(2));
+      await Future<void>.delayed(Duration.zero);
       expect(store.read('undo_redo_key')!['count'], equals(2));
 
       commander.dispose();

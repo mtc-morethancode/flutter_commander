@@ -14,9 +14,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('flutter_commander Enterprise Store'), findsOneWidget);
-    expect(find.text('Live Search (ExecutionPolicy.RESTART)'), findsOneWidget);
-    expect(find.text('Checkout (ExecutionPolicy.DROP)'), findsOneWidget);
-    expect(find.text('FIFO Analytics Queue (ExecutionPolicy.QUEUE)'),
+    expect(find.text('Live Search (ExecutionPolicy.restart)'), findsOneWidget);
+    expect(find.text('Checkout (ExecutionPolicy.drop)'), findsOneWidget);
+    expect(find.text('FIFO Analytics Queue (ExecutionPolicy.queue)'),
         findsOneWidget);
 
     // Toggle VIP discount switch

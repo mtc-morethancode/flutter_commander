@@ -15,7 +15,7 @@ import 'shop_state.dart';
 ///
 /// Binds isolated use-case commands with their injected services and policies,
 /// and defines fast inline DSL handlers for simple UI mutations.
-class ShopCommander extends Commander<ShopState, ShopEffect> {
+class ShopCommander extends Commander<ShopIntent, ShopState, ShopEffect> {
   ShopCommander({
     required CatalogService catalogService,
     required PaymentService paymentService,
