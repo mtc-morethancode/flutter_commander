@@ -1,3 +1,57 @@
+## 2.0.0
+
+Major architectural release introducing strictly typed intent hierarchies, a dedicated `commander_test` dev package, middleware pipelines, runtime introspection, and AI-native developer assets. See [doc/migration_v1_to_v2.md](doc/migration_v1_to_v2.md) for step-by-step upgrade instructions.
+
+### Breaking Changes
+
+* **Strictly Typed Intent Hierarchies**:
+  * `Commander` now requires an intent type parameter: `Commander<I extends CommandIntent, S, E>`.
+  * Mixins and views updated accordingly: `SavedStateMixin<I, S, E>`, `UndoRedoMixin<I, S, E>`, `CommanderView<C, I, S, E>`, and `CommanderViewMixin<W, C, I, S, E>`.
+  * `context.commander<C>().dispatch(intent)` is now strictly typed to `C`'s intent type `I`, and `context.dispatch<C, I>(intent)` accepts both type parameters explicitly.
+  * System intents (such as `UndoIntent`, `RedoIntent`, and `ClearHistoryIntent`) are dispatched via `dispatchSystem(...)` when a commander uses a custom intent base type `I`.
+* **Testing Harness Extracted to `commander_test`**:
+  * Removed `package:flutter_commander/testing.dart` and dropped `test_api` / `matcher` from production dependencies.
+  * Add `commander_test` as a `dev_dependency` and import `package:commander_test/commander_test.dart`.
+* **Removed Deprecated & Duplicate Aliases**:
+  * Removed uppercase `ExecutionPolicy` aliases (`DROP`, `RESTART`, `QUEUE`, `CONCURRENT`). Use lowercase `ExecutionPolicy.drop`, `ExecutionPolicy.restart`, `ExecutionPolicy.queue`, and `ExecutionPolicy.concurrent`.
+  * Removed `scope.withCancellation(future)`. Use `scope.race(future)`.
+  * Removed the `expect` parameter alias in `commanderTest`. Use `expectStates`.
+
+### Bug Fixes
+
+* **Safe Post-Construction `onInit()`**: `onInit()` now executes safely after field initialization completes, allowing commanders to call `dispatch()` and reference `late final` fields inside `onInit()`.
+* **`scope.listen` Lifecycle Under `restart` & `dispose`**: Stream subscriptions registered with `scope.listen` are now reliably retained while active and automatically cancelled when the command is restarted or the commander is disposed.
+* **Serialized Async Write Queue in `SavedStateMixin`**: Persistence writes are strictly serialized so rapid updates cannot race or persist stale snapshots out of order.
+* **Accurate Documentation**: Fixed `shouldRecordHistory` → `shouldRecordState` in undo/redo docs and aligned Timeline / `postEvent` event names in telemetry docs with runtime behavior.
+
+### Performance
+
+* **Zero Test Dependencies in Production**: Extracting `commander_test` keeps `test_api` and `matcher` out of production application dependency graphs.
+* **Zero-Overhead Profile Tracing**: Added `Commander.includeStateDetailsInTracing` (defaults to `kDebugMode`), eliminating expensive state/effect `.toString()` allocations in profile mode while retaining timeline timing bars.
+* **Single-Read Sync Restoration**: `restoreStateSync()` skips the redundant second storage read when backed by a synchronous `SavedStateStore`.
+* **Lazy Scoping**: Added `lazy: true` support on `CommanderScope` to defer commander instantiation until first read.
+
+### DX & Architecture
+
+* **`MultiCommanderScope` & `CommanderProvider`**: Compose multiple commanders cleanly without deeply nested `CommanderScope` trees.
+* **`CommanderViewMixin`**: First-class support for `StatefulWidget` screens that own local controllers (`TextEditingController`, `ScrollController`, `AnimationController`, etc.).
+* **`SimpleCommander<I, S>` & `SimpleCommanderView<C, I, S>`**: Streamlined API for features that do not emit one-shot side effects.
+* **Context Extensions**: Added `context.watch<C>()`, `context.undo<C>()`, and `context.redo<C>()` alongside `context.select((C c) => ...)`, `context.commander<C>()`, and `context.dispatch<C, I>(intent)`.
+* **`CommandMiddleware` Pipeline**: Compose cross-cutting execution logic (auth guards, logging, metrics, rate limiting) across commands.
+* **Built-In `throttle` & `retry` (`RetryPolicy`)**: Declarative command throttling and configurable retry policies with backoff.
+* **Command Chaining via `scope.dispatch(intent)`**: Commands can dispatch follow-up intents directly through `CommandScope`, recorded in `TestCommandScope.dispatchedIntents` during unit tests.
+* **Cross-Commander Coordination**: Added `listenTo(other, ...)` and `listenEffects(other, ...)` helpers with automatic cleanup on disposal.
+* **Execution Status Inspection**: Added `commander.isRunning<T>([key])`, `commander.activeExecutionCount`, and `commander.executionStatus`.
+* **Enhanced `commanderTest` & `FakeCommander`**: Added deterministic `elapse` support powered by `fakeAsync`, `strictEffects: true` to fail on unexpected emitted effects, and `FakeCommander` for widget testing.
+
+### AI-Native Tooling
+
+* **Runtime Introspection**: Added `commander.registeredCommands` and `commander.describe()` for structured inspection of command registrations and policies.
+* **Debug VM Service Extensions**: Added `ext.flutter_commander.list`, `ext.flutter_commander.inspect`, and `ext.flutter_commander.snapshot` in debug mode for live tooling and AI diagnostics.
+* **Agent & LLM Documentation**: Added `AGENTS.md`, `website/public/llms.txt`, and `doc/migration_v1_to_v2.md`.
+
+---
+
 ## 1.1.0
 
 * **CI/CD & Release Automation**:

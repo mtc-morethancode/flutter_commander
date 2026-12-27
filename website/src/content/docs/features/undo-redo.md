@@ -1,30 +1,29 @@
 ---
 title: Time-Travel & Undo / Redo
-description: Composable history navigation with UndoRedoMixin, reactive button states, and UndoIntent.
+description: Composable history navigation with UndoRedoMixin<I, S, E>, shouldRecordState, context.undo<C>(), and dispatchSystem.
 ---
 
-Built on Dart 3's idiomatic mixin architecture, **`UndoRedoMixin<S, E>`** gives any `Commander` full history navigation and time-travel capabilities. Because it is a mixin rather than a rigid base class, it composes seamlessly with persistence (`SavedStateMixin`) and custom mixins with zero type conflicts.
+Built on Dart 3's mixin architecture, **`UndoRedoMixin<I, S, E>`** adds full history navigation and time-travel capabilities to any `Commander<I, S, E>`, composing cleanly with `SavedStateMixin<I, S, E>`.
 
 ---
 
 ## 1. Basic Mixin Usage
 
 ```dart
-class CanvasCommander extends Commander<CanvasState, CanvasEffect>
-    with UndoRedoMixin<CanvasState, CanvasEffect> {
+class CanvasCommander extends Commander<CanvasIntent, CanvasState, CanvasEffect>
+    with UndoRedoMixin<CanvasIntent, CanvasState, CanvasEffect> {
   CanvasCommander() : super(const CanvasState.initial()) {
     on<DrawShapeIntent>((scope, intent) {
       scope.updateState((s) => s.addShape(intent.shape));
     });
   }
 
-  // Optional: customize the history limit (defaults to 50, FIFO eviction)
   @override
-  int get historyLimit => 25;
+  int? get historyLimit => 25;
 
-  // Optional: filter out transient / loading states from history
+  // Filter out transient / loading states from history:
   @override
-  bool shouldRecordHistory(CanvasState previousState, CanvasState newState) {
+  bool shouldRecordState(CanvasState oldState, CanvasState newState) {
     return !newState.isDragging;
   }
 }
@@ -32,9 +31,7 @@ class CanvasCommander extends Commander<CanvasState, CanvasEffect>
 
 ---
 
-## 2. Direct UI Invocation & Reactive Button States
-
-Because `Commander` implements `Listenable`, button states dynamically update when `canUndo` and `canRedo` change:
+## 2. Direct UI Invocation & Context Helpers
 
 ```dart
 class CanvasToolbar extends StatelessWidget {
@@ -42,47 +39,39 @@ class CanvasToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final commander = context.commander<CanvasCommander>();
+    final commander = context.watch<CanvasCommander>();
 
-    return ListenableBuilder(
-      listenable: commander,
-      builder: (context, _) {
-        return Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.undo),
-              onPressed: commander.canUndo ? commander.undo : null,
-              tooltip: 'Undo',
-            ),
-            IconButton(
-              icon: const Icon(Icons.redo),
-              onPressed: commander.canRedo ? commander.redo : null,
-              tooltip: 'Redo',
-            ),
-          ],
-        );
-      },
+    return Row(
+      children: [
+        IconButton(
+          icon: const Icon(Icons.undo),
+          onPressed: commander.canUndo ? () => context.undo<CanvasCommander>() : null,
+          tooltip: 'Undo',
+        ),
+        IconButton(
+          icon: const Icon(Icons.redo),
+          onPressed: commander.canRedo ? () => context.redo<CanvasCommander>() : null,
+          tooltip: 'Redo',
+        ),
+      ],
     );
   }
 }
 ```
 
+You can also invoke `commander.undo()`, `commander.redo()`, `undoSteps(n)`, or `redoSteps(n)` directly.
+
 ---
 
-## 3. Intent-Driven Dispatch
+## 3. System Intent Dispatch (`dispatchSystem`)
 
-`UndoRedoMixin` automatically registers handlers for `UndoIntent`, `RedoIntent`, and `ClearHistoryIntent`. Deeply nested widgets or keyboard shortcuts (e.g. `Ctrl+Z` / `Cmd+Z`) can trigger undo/redo declaratively without a direct reference to the commander:
+Because v2.0.0 commanders are strictly typed to `I`, dispatch built-in system intents via `dispatchSystem(...)`:
 
 ```dart
-// Undo 1 step:
-context.dispatch<CanvasCommander>(const UndoIntent());
+final commander = context.commander<CanvasCommander>();
 
-// Undo 3 steps at once:
-context.dispatch<CanvasCommander>(const UndoIntent(3));
-
-// Redo 1 step:
-context.dispatch<CanvasCommander>(const RedoIntent());
-
-// Clear history:
-context.dispatch<CanvasCommander>(const ClearHistoryIntent());
+commander.dispatchSystem(const UndoIntent());
+commander.dispatchSystem(const UndoIntent(3));
+commander.dispatchSystem(const RedoIntent());
+commander.dispatchSystem(const ClearHistoryIntent());
 ```

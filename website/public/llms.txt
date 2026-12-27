@@ -1,0 +1,135 @@
+# flutter_commander v2.0.0
+
+> Enterprise MVI + Command Pattern state management for Flutter. Pure Dart 3, zero code generation, strictly typed intents, declarative concurrency, one-shot side effects, runtime introspection, and a dedicated `commander_test` package.
+
+## Packages
+
+- `flutter_commander` (`^2.0.0`): runtime library (`import 'package:flutter_commander/flutter_commander.dart';`)
+- `commander_test` (`dev_dependencies`): testing harness (`import 'package:commander_test/commander_test.dart';`) — keeps `test_api` and `matcher` out of production deps.
+
+## Canonical API (v2.0.0)
+
+- Core orchestrator: `Commander<I extends CommandIntent, S, E>`
+- Side-effect-free orchestrator: `SimpleCommander<I, S>`
+- Intent base class: `CommandIntent` (subclass with a `sealed class FeatureIntent extends CommandIntent`)
+- Atomic use-case: `Command<I, S, E>` registered with `bind(command)` or inline `on<I>((scope, intent) { ... })`
+- Lifecycle hook: `onInit()` runs post-construction (safe for `dispatch()` and `late final` fields)
+- Execution policies: `ExecutionPolicy.drop`, `ExecutionPolicy.restart`, `ExecutionPolicy.queue`, `ExecutionPolicy.concurrent`
+- Rate limiting & resilience: `concurrencyKey(intent)`, `debounce`, `throttle`, `retry` (`RetryPolicy`), `CommandMiddleware`
+- Command scope utilities: `updateState`, `emitSideEffect`, `dispatch(intent)`, `race(future)`, `sleep(duration)`, `listen(stream, ...)`, `forEach(stream, ...)`, `attach(onCancel)`, `throwIfCancelled()`, `isCancelled`
+- Cross-commander helpers: `listenTo(other, ...)`, `listenEffects(other, ...)`
+- Status & introspection: `isRunning<T>([key])`, `activeExecutionCount`, `executionStatus`, `registeredCommands`, `describe()`
+- Mixins:
+  - `SavedStateMixin<I, S, E>`: `savedStateKey`, `stateToJson`, `stateFromJson`, `persistDebounce`, `restoreStateSync()` (single-read for sync stores), serialized async write queue
+  - `UndoRedoMixin<I, S, E>`: `historyLimit`, `shouldRecordState(oldState, newState)`, `canUndo`, `canRedo`, `undo()`, `redo()`, `dispatchSystem(const UndoIntent())`
+- Widgets & DI:
+  - `CommanderScope<C>(create: ..., lazy: true, child: ...)`
+  - `MultiCommanderScope(providers: [CommanderProvider<C>(create: ...)], child: ...)`
+  - `CommanderView<C, I, S, E>`
+  - `SimpleCommanderView<C, I, S>`
+  - `CommanderViewMixin<W, C, I, S, E>` (for `StatefulWidget` screens owning local controllers)
+  - `CommanderSelector<C, S, R>`, `CommanderStateBuilder<C, S>`, `CommanderListener<C, E>`
+- BuildContext extensions:
+  - `context.commander<C>().dispatch(intent)` (strictly typed)
+  - `context.dispatch<C, I>(intent)`
+  - `context.watch<C>()`
+  - `context.select((C c) => c.state.slice)`
+  - `context.undo<C>()`, `context.redo<C>()`
+- Observability & DevTools:
+  - `Commander.observer = AppObserver()` (crash-isolated)
+  - `Commander.enableTimelineTracing` (defaults to `!kReleaseMode`)
+  - `Commander.includeStateDetailsInTracing` (defaults to `kDebugMode`)
+  - Timeline events: `Command: <CommandType>`, `Commander: StateUpdate (<CommanderType>)`, `Commander: EmitEffect (<CommanderType>)`
+  - `postEvent` events: `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`
+  - Debug VM Service Extensions: `ext.flutter_commander.list`, `ext.flutter_commander.inspect`, `ext.flutter_commander.snapshot`
+- Testing (`package:commander_test/commander_test.dart`):
+  - `commanderTest<C, I, S, E>(..., build:, seed:, act:, elapse:, expectStates:, expectEffects:, strictEffects: true, errors:, verify:)`
+  - `TestCommandScope<S, E>` with `states`, `effects`, `dispatchedIntents`, `cancellationToken`
+  - `FakeCommander` for widget tests
+
+## Anti-Patterns (Do Not Use)
+
+- Untyped v1 signatures: `Commander<S, E>`, `SavedStateMixin<S, E>`, `UndoRedoMixin<S, E>`, `CommanderView<C, S, E>`
+- Removed uppercase policies: `ExecutionPolicy.DROP`, `RESTART`, `QUEUE`, `CONCURRENT`
+- Removed aliases: `scope.withCancellation(...)` (use `scope.race(...)`), `commanderTest(expect: ...)` (use `expectStates:`)
+- Removed import: `package:flutter_commander/testing.dart` (use `package:commander_test/commander_test.dart`)
+- Non-existent undo hook: `shouldRecordHistory` (use `shouldRecordState`)
+- One-shot events (SnackBars, dialogs, navigation) stored as sticky booleans/strings in `State`
+
+## Minimal Example
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:flutter_commander/flutter_commander.dart';
+
+class CounterState {
+  final int count;
+  const CounterState([this.count = 0]);
+}
+
+sealed class CounterEffect {
+  const CounterEffect();
+}
+
+class MilestoneEffect extends CounterEffect {
+  final int value;
+  const MilestoneEffect(this.value);
+}
+
+sealed class CounterIntent extends CommandIntent {
+  const CounterIntent();
+}
+
+class IncrementIntent extends CounterIntent {
+  const IncrementIntent();
+}
+
+class CounterCommander
+    extends Commander<CounterIntent, CounterState, CounterEffect> {
+  CounterCommander() : super(const CounterState()) {
+    on<IncrementIntent>((scope, intent) {
+      scope.updateState((s) => CounterState(s.count + 1));
+      if (state.count % 5 == 0) {
+        scope.emitSideEffect(MilestoneEffect(state.count));
+      }
+    });
+  }
+}
+
+class CounterPage extends CommanderView<CounterCommander, CounterIntent,
+    CounterState, CounterEffect> {
+  const CounterPage({super.key});
+
+  @override
+  void onEffect(BuildContext context, CounterEffect effect) {
+    if (effect is MilestoneEffect) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Reached ${effect.value}!')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, CounterState state) {
+    return Scaffold(
+      body: Center(child: Text('${state.count}')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () =>
+            context.commander<CounterCommander>().dispatch(const IncrementIntent()),
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
+```
+
+## Documentation
+
+- Architecture: /doc/architecture.md
+- Concurrency & Resilience: /doc/concurrency.md
+- Testing: /doc/testing.md
+- Saved State: /doc/saved_state.md
+- Undo / Redo: /doc/undo_redo.md
+- Telemetry & Introspection: /doc/telemetry.md
+- Migration (v1 to v2): /doc/migration_v1_to_v2.md
+- Agent Instructions: /AGENTS.md

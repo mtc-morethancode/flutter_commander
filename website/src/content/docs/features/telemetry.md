@@ -1,15 +1,13 @@
 ---
-title: Observability & DevTools Profiling
-description: Native Flutter DevTools Timeline profiling, lifecycle tracing, and CommanderObserver crash reporting.
+title: Observability, DevTools & Introspection
+description: Native DevTools Timeline profiling, postEvent notifications, includeStateDetailsInTracing, CommanderObserver, and VM Service Extensions.
 ---
 
-`flutter_commander` provides built-in enterprise observability and deep integration with Flutter's developer tooling.
+`flutter_commander` v2.0.0 provides enterprise observability, zero-overhead profile tracing, native Flutter DevTools integration, and debug VM Service Extensions for live inspection and AI diagnostics.
 
 ---
 
 ## 1. Global Lifecycle & Crash Reporting (`CommanderObserver`)
-
-Monitor lifecycle events, executions, and crash reports across the entire app by registering a `CommanderObserver` in your `main()`:
 
 ```dart
 void main() {
@@ -19,13 +17,13 @@ void main() {
 
 class AppStoreObserver extends CommanderObserver {
   @override
-  void onCommanderCreated(Commander<dynamic, dynamic> commander) {
+  void onCommanderCreated(Commander<dynamic, dynamic, dynamic> commander) {
     debugPrint('[Lifecycle] Created: ${commander.runtimeType}');
   }
 
   @override
   void onStateChanged(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     dynamic oldState,
     dynamic newState,
   ) {
@@ -34,7 +32,7 @@ class AppStoreObserver extends CommanderObserver {
 
   @override
   void onEffectEmitted(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     dynamic effect,
   ) {
     debugPrint('[Effect] ${commander.runtimeType} -> $effect');
@@ -42,31 +40,62 @@ class AppStoreObserver extends CommanderObserver {
 
   @override
   void onError(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     Command<dynamic, dynamic, dynamic>? command,
     CommandIntent? intent,
     Object error,
     StackTrace stackTrace,
   ) {
-    // Automatic crash reporting to Firebase Crashlytics or Sentry:
     FirebaseCrashlytics.instance.recordError(error, stackTrace);
   }
 }
 ```
 
+> All observer callbacks are crash-isolated so third-party SDK errors never break command execution or widgets.
+
 ---
 
 ## 2. Native Flutter DevTools Timeline Profiling
 
-In debug and profile modes (`!kReleaseMode`), `flutter_commander` automatically emits native `dart:developer.TimelineTask` tracks and VM Service extension events:
+### Timeline Event Names
 
-* **Performance Timeline**: View exact execution bars in Flutter DevTools with policy, intent type, and concurrency key arguments.
-* **Lifecycle Events**: Traces `intent_dropped` on duplicate drop-policy calls and `command_restarted` on cancellations.
-* **Zero Release Overhead**: Timeline calls are guarded by `Commander.enableTimelineTracing = !kReleaseMode` and completely bypassed in release builds.
+| Timeline Event | API | Arguments |
+| :--- | :--- | :--- |
+| `Command: <CommandType>` | `developer.TimelineTask` | `intent`, `policy`, optional `concurrencyKey` |
+| `Commander: StateUpdate (<CommanderType>)` | `developer.Timeline.timeSync` | `commander`, plus `oldState`/`newState` when `includeStateDetailsInTracing` is `true` |
+| `Commander: EmitEffect (<CommanderType>)` | `developer.Timeline.timeSync` | `commander`, plus `effect` when `includeStateDetailsInTracing` is `true` |
 
-### How to Inspect in Flutter DevTools:
+### `developer.postEvent` Event Names
 
-1. Run your Flutter app in debug or profile mode: `flutter run --profile`.
-2. Open Flutter DevTools (from your IDE or terminal).
-3. Navigate to the **Performance** tab.
-4. Interact with your Commander features. You will see dedicated timeline events named `commander:execute`, `commander:dropped`, and `commander:restarted` with complete metadata.
+* `flutter_commander:state_changed`
+* `flutter_commander:effect_emitted`
+* `flutter_commander:intent_dropped`
+* `flutter_commander:command_restarted`
+
+### Zero-Overhead Profile Tracing
+
+```dart
+// Defaults to !kReleaseMode:
+Commander.enableTimelineTracing = !kReleaseMode;
+
+// Defaults to kDebugMode so profile mode has zero .toString() overhead:
+Commander.includeStateDetailsInTracing = kDebugMode;
+```
+
+---
+
+## 3. Runtime Introspection & Debug VM Service Extensions
+
+```dart
+final commands = commander.registeredCommands;
+final summary = commander.describe();
+final running = commander.isRunning<CheckoutCommand>();
+final count = commander.activeExecutionCount;
+final status = commander.executionStatus;
+```
+
+In debug builds, `flutter_commander` registers:
+
+* `ext.flutter_commander.list` — list active `Commander` instances.
+* `ext.flutter_commander.inspect` — inspect registered commands, policies, and execution status.
+* `ext.flutter_commander.snapshot` — fetch the current state snapshot and metadata.
