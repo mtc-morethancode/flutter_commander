@@ -44,7 +44,8 @@ This guide defines the canonical architecture, API patterns, testing loop, and a
   * Never import `package:flutter_commander/testing.dart` — use `package:commander_test/commander_test.dart`.
 * ❌ **Wrong undo/redo hook**: Never override `shouldRecordHistory` — the real hook is `shouldRecordState`.
 * ❌ **Unchecked effects in state**: Do not store `String? errorMessage` or `bool shouldNavigate` in `State` for one-shot events; emit a `SideEffect`.
-* ❌ **Long `Future.delayed` in tests**: Use `elapse: (tester) => ...` (`fakeAsync`) inside `commanderTest` instead of real wall-clock waits.
+* ❌ **Long `Future.delayed` in tests**: Use `elapse: const Duration(...)` (`fakeAsync`) inside `commanderTest` instead of real wall-clock waits.
+* ❌ **Multi-hop command chaining**: Keep `scope.dispatch(intent)` to **at most 1 hop** for independent follow-ups with their own `ExecutionPolicy` (e.g. `queue` analytics, background refresh, post-login load). Never build `CmdA → CmdB → CmdC` ping-pong chains or split a single atomic transaction across commands—extract a domain service instead, and always cover chained flows with `commanderTest`.
 * ❌ **Unverified `dispatch()` for system intents**: Use `dispatchSystem(const UndoIntent())` instead of casting system intents to `I`.
 * ❌ **Calling `toString()`-heavy tracing in profile mode**: Leave `Commander.includeStateDetailsInTracing` at its default (`kDebugMode`).
 
