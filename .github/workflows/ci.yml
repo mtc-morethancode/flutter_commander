@@ -76,3 +76,40 @@ jobs:
         run: |
           cd example
           flutter test
+
+      # --- Lint Companion Package Verification ---
+      - name: Install commander_lint Dependencies
+        run: |
+          cd packages/commander_lint
+          dart pub get
+
+      - name: Static Analysis (commander_lint)
+        run: |
+          cd packages/commander_lint
+          dart analyze --fatal-infos
+
+      - name: Run commander_lint Suite
+        run: |
+          cd packages/commander_lint
+          dart test
+
+      # --- DevTools Extension Verification ---
+      - name: Install DevTools Extension Dependencies
+        run: |
+          cd packages/commander_devtools_extension
+          flutter pub get
+
+      - name: Static Analysis (DevTools Extension)
+        run: |
+          cd packages/commander_devtools_extension
+          flutter analyze --fatal-infos
+
+      - name: Run DevTools Extension Suite
+        run: |
+          cd packages/commander_devtools_extension
+          flutter test
+
+      - name: Verify DevTools Extension Build
+        run: |
+          cd packages/commander_devtools_extension
+          dart run devtools_extensions build_and_copy --source=. --dest=../../extension/devtools

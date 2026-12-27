@@ -18,11 +18,14 @@ pubspec.lock
 **/doc/api/
 **/docs/api/
 **/.dart_tool/
-**/build/
+example/build/
+packages/*/build/
 **/coverage/
 **/pubspec.lock
 **/pubspec_overrides.yaml
 
-# Repo-only files
+# DevTools source app & repo-only files (built bundle lives in extension/devtools/build/)
+packages/commander_devtools_extension/
+extension/devtools/build/canvaskit/*.symbols
 website/
 .github/

@@ -46,6 +46,12 @@ jobs:
           git status
           git checkout -- .
 
+      - name: Build DevTools Extension Bundle
+        run: |
+          cd packages/commander_devtools_extension
+          flutter pub get
+          dart run devtools_extensions build_and_copy --source=. --dest=../../extension/devtools
+
       - name: Verify pub.dev Publish Readiness (Dry Run)
         run: flutter pub publish --dry-run
 
