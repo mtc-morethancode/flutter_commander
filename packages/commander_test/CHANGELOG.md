@@ -1,3 +1,7 @@
+## 2.0.1
+
+* Added `example/example.dart` showcasing `commanderTest` (including `strictEffects` and deterministic `elapse`), `TestCommandScope`, and `FakeCommander` for full `pub.dev` documentation coverage.
+
 ## 2.0.0
 
 - Initial standalone `commander_test` package for `flutter_commander` v2.0.0.
