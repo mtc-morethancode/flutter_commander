@@ -6,10 +6,16 @@ Official static analysis lint rules for [`flutter_commander`](https://github.com
 
 Add `custom_lint` and `commander_lint` to your `dev_dependencies`:
 
+```bash
+flutter pub add --dev custom_lint commander_lint
+```
+
+Or add them directly to `pubspec.yaml`:
+
 ```yaml
 dev_dependencies:
   custom_lint: ^0.8.1
-  commander_lint: ^2.1.0
+  commander_lint: ^2.1.1
 ```
 
 Enable the `custom_lint` analyzer plugin in `analysis_options.yaml`:

@@ -1,12 +1,12 @@
-# ⚖️ Architectural Comparison: `flutter_commander` v2.0.0 vs. BLoC vs. Riverpod
+# ⚖️ Architectural Comparison: `flutter_commander` v2.1 vs. BLoC vs. Riverpod
 
-This document provides an objective, side-by-side technical comparison between **`flutter_commander` v2.0.0**, **BLoC (`flutter_bloc`)**, and **Riverpod (`flutter_riverpod`)**.
+This document provides an objective, side-by-side technical comparison between **`flutter_commander` v2.1**, **BLoC (`flutter_bloc`)**, and **Riverpod (`flutter_riverpod`)**.
 
 ---
 
 ## 📊 Feature & Architecture Matrix
 
-| Architectural Dimension | `flutter_commander` v2.0.0 | BLoC (`flutter_bloc`) | Riverpod (`flutter_riverpod`) |
+| Architectural Dimension | `flutter_commander` v2.1 | BLoC (`flutter_bloc`) | Riverpod (`flutter_riverpod`) |
 | :--- | :---: | :---: | :---: |
 | **Architectural Pattern** | MVI + Command Pattern | BLoC / Event-State | Provider / Reactive DI |
 | **Type-Safe Intents** | **Built-in**: `Commander<I extends CommandIntent, S, E>` | Event base class (`Bloc<Event, State>`) | Method calls on Notifiers |
@@ -20,6 +20,8 @@ This document provides an objective, side-by-side technical comparison between *
 | **Unit Testing DX** | Dedicated **`commander_test`** dev package (`commanderTest` with `elapse`/`fakeAsync` & `strictEffects`, `TestCommandScope` with `dispatchedIntents`, `FakeCommander`) | `bloc_test` (stream-based) | `ProviderContainer` overrides & async mocks |
 | **Production Dep Footprint** | Zero test deps (`test_api`/`matcher` isolated in `commander_test`) | Runtime + optional `bloc_test` | Runtime + optional generator |
 | **Runtime & AI Introspection** | `registeredCommands`, `describe()`, `isRunning`, debug VM Service Extensions (`ext.flutter_commander.*`), `AGENTS.md`, `llms.txt` | `BlocObserver` | `ProviderObserver` |
+| **DevTools Extension** | Built-in **Commander** tab (`extension/devtools/`: Live Commanders, Execution Timeline, `State Diff`, remote Undo/Redo, Copy AI Snapshot) | Third-party / IDE extensions | Community / experimental DevTools inspector |
+| **Static Analysis Lint** | Dedicated **`commander_lint`** package (5 rules for humans & AI) | `bloc_lint` / community linters | `riverpod_lint` |
 | **Dependency Injection** | `CommanderScope` (`lazy: true`), `MultiCommanderScope`, `CommanderProvider` | `BlocProvider` / `MultiBlocProvider` | Global providers with `ProviderScope` |
 
 ---
@@ -36,7 +38,7 @@ This document provides an objective, side-by-side technical comparison between *
 
 ## 🔄 Migration Guides
 
-* 🚀 [**Migrating from v1.x to v2.0.0**](migration_v1_to_v2.md)
+* 🚀 [**Migrating from v1.x to v2**](migration_v1_to_v2.md)
 * 📦 [**Migrating from BLoC**](migration_from_bloc.md)
 * 🌊 [**Migrating from Riverpod**](migration_from_riverpod.md)
 * 📖 [**Universal Migration Overview**](migration_guide.md)

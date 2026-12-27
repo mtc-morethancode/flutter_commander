@@ -23,9 +23,12 @@
 ```bash
 flutter pub add flutter_commander
 flutter pub add --dev commander_test
+
+# Optional: static analysis lint rules for humans & AI coding agents
+flutter pub add --dev custom_lint commander_lint
 ```
 
-> **Upgrading from v1.x?** See the [**v1 to v2.0.0 Migration Guide**](doc/migration_v1_to_v2.md).
+> **Upgrading from v1.x?** See the [**v1.x to v2 Migration Guide**](doc/migration_v1_to_v2.md).
 
 ---
 
@@ -39,7 +42,7 @@ flutter pub add --dev commander_test
 * 🧩 **Composable Mixins:** Add zero-flicker state persistence (`SavedStateMixin<I, S, E>`) and undo/redo time-travel (`UndoRedoMixin<I, S, E>`) via idiomatic Dart 3 mixins.
 * 🧪 **Dedicated Testing Package (`commander_test`):** Production builds ship with zero test dependencies (`test_api`/`matcher` removed). Test orchestrators with `commanderTest` (including `elapse` via `fakeAsync` and `strictEffects: true`), isolate commands with `TestCommandScope`, and stub widgets with `FakeCommander`.
 * 🔍 **Built-In Flutter DevTools Extension:** Ships a native **Commander** tab in DevTools (`extension/devtools/`) with live Commanders, Execution Timeline, `State Diff` / `State JSON` / `Commands` inspector, remote Undo/Redo, and **Copy AI Snapshot**.
-* 🛡️ **Static Analysis Companion (`commander_lint`):** Catch common human and AI mistakes directly in your IDE (`packages/commander_lint` via `custom_lint_builder`).
+* 🛡️ **Static Analysis Companion ([`commander_lint`](https://pub.dev/packages/commander_lint)):** Catch common concurrency, lifecycle, rebuild, and immutability mistakes directly in your IDE and CI (see the [Static Analysis Guide](doc/lint.md)).
 * 🔭 **Runtime Introspection & AI-Native Tooling:** Inspect `registeredCommands`, `describe()`, `isRunning<T>([key])`, `activeExecutionCount`, `executionStatus`, and debug VM Service Extensions (`ext.flutter_commander.list`, `inspect`, `snapshot`, `undo`, `redo`). Ships with [`AGENTS.md`](AGENTS.md) and [`llms.txt`](website/public/llms.txt).
 * 🚫 **Zero Code Generation:** 100% pure Dart 3. Instant compilation, crystal-clear stack traces, and maximum developer velocity.
 
@@ -140,7 +143,7 @@ void main() {
 
 ## 🏛️ Engineering Excellence: TDD, SDD, XP & AI Pair-Programming
 
-`flutter_commander` v2.0.0 is designed for **Test-Driven Development (TDD)**, **Spec-Driven Development (SDD)**, and **AI coding agents**:
+`flutter_commander` v2.1 is designed for **Test-Driven Development (TDD)**, **Spec-Driven Development (SDD)**, and **AI coding agents**:
 
 ```
    ┌────────────────────────────────────────────────────────┐
@@ -184,8 +187,8 @@ commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
 
 ### AI-Native Developer Assets
 
-* 🤖 [**`AGENTS.md`**](AGENTS.md): Official engineering instructions, canonical v2.0.0 patterns, anti-patterns, and TDD workflows for AI coding agents.
-* 📄 [**`llms.txt`**](website/public/llms.txt): Concise, high-signal v2.0.0 API reference formatted for LLM context windows.
+* 🤖 [**`AGENTS.md`**](AGENTS.md): Official engineering instructions, canonical v2.1 patterns, anti-patterns, and TDD workflows for AI coding agents.
+* 📄 [**`llms.txt`**](website/public/llms.txt): Concise, high-signal v2.1 API reference formatted for LLM context windows.
 * 🔬 **Runtime Introspection**: Inspect active commanders, registered commands, and live state snapshots via `commander.describe()` and debug VM Service Extensions (`ext.flutter_commander.list`, `inspect`, `snapshot`).
 
 ---
@@ -200,14 +203,15 @@ commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
 | 🧪 [**Two-Tier Testing Guide**](doc/testing.md) | `package:commander_test`: `commanderTest` (`elapse`, `strictEffects`), `TestCommandScope` (`dispatchedIntents`), and `FakeCommander`. |
 | 💾 [**State Persistence**](doc/saved_state.md) | Zero-flicker startup, `SavedStateMixin<I, S, E>`, serialized async write queue, and `SavedStateHandle`. |
 | ⏪ [**Time-Travel & Undo/Redo**](doc/undo_redo.md) | Composable history navigation with `UndoRedoMixin<I, S, E>`, `shouldRecordState`, `context.undo<C>()`, and `dispatchSystem(const UndoIntent())`. |
-| 📊 [**Observability & DevTools**](doc/telemetry.md) | Timeline profiling (`Command: <Type>`, `Commander: StateUpdate`, `Commander: EmitEffect`), `includeStateDetailsInTracing`, `CommanderObserver`, and VM Service Extensions. |
+| 📊 [**Observability & DevTools**](doc/telemetry.md) | Timeline profiling (`Command: <Type>`, `Commander: StateUpdate`, `Commander: EmitEffect`), `includeStateDetailsInTracing`, `CommanderObserver`, built-in DevTools Extension, and VM Service Extensions. |
+| 🛡️ [**Static Analysis (`commander_lint`)**](doc/lint.md) | IDE & CI lint rules via `custom_lint` catching concurrency, lifecycle, rebuild, and immutability mistakes. |
 
 ---
 
 ## 📚 Ecosystem, Comparison & Migration
 
-* 🚀 [**Migrating from v1.x to v2.0.0**](doc/migration_v1_to_v2.md): Complete breaking-change checklist and before/after snippets.
-* ⚖️ [**Detailed Architectural Comparison**](doc/comparison.md): Side-by-side matrix comparing `flutter_commander` v2.0.0 with BLoC and Riverpod.
+* 🚀 [**Migrating from v1.x to v2**](doc/migration_v1_to_v2.md): Complete breaking-change checklist and before/after snippets.
+* ⚖️ [**Detailed Architectural Comparison**](doc/comparison.md): Side-by-side matrix comparing `flutter_commander` v2.1 with BLoC and Riverpod.
 * 📦 [**Migrating from BLoC**](doc/migration_from_bloc.md): Step-by-step migration guide with AI prompts and side-by-side examples.
 * 🌊 [**Migrating from Riverpod**](doc/migration_from_riverpod.md): Step-by-step migration guide from Riverpod providers to Commander.
 * 📖 [**Universal Migration Guide**](doc/migration_guide.md): Universal MVI core principles and transition overview.

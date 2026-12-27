@@ -3,13 +3,13 @@ title: Declarative Concurrency Control
 description: Master ExecutionPolicy, debounce, throttle, RetryPolicy, CommandMiddleware, scope.race, scope.listen, and command chaining.
 ---
 
-`flutter_commander` v2.0.0 handles asynchronous race conditions, double taps, debounced searches, throttling, retries, and sequential queues declaratively using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
+`flutter_commander` v2.1 handles asynchronous race conditions, double taps, debounced searches, throttling, retries, and sequential queues declaratively using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
 
 ---
 
 ## The Execution Policies
 
-Each isolated `Command` declares its concurrency policy via `policy` (lowercase enum values only in v2.0.0; uppercase aliases were removed):
+Each isolated `Command` declares its concurrency policy via `policy` (lowercase enum values only in v2; uppercase aliases were removed):
 
 | Policy | Behavior | Typical Use Case |
 | :--- | :--- | :--- |
@@ -185,3 +185,11 @@ class StreamStockQuotesCommand
   }
 }
 ```
+
+### Command Chaining Best Practices (`scope.dispatch`)
+
+Use `scope.dispatch(intent)` sparingly (**max 1 hop**) for independent follow-ups that belong in business logic rather than the UI:
+
+* **Good fits:** keeping widgets dumb (e.g. `CheckoutCommand` dispatching a `queue` analytics intent or `concurrent` refresh) and post-success lifecycle triggers (`SignInCommand` → `LoadUserProfileIntent`).
+* **Avoid:** multi-hop ping-pong chains (`CmdA → CmdB → CmdC`), splitting a single atomic transaction across multiple commands (extract a domain service instead), or assuming a `drop`/`throttle` target always executed.
+* **Testing note:** Because `CommandScope.dispatch` validates the target intent at runtime against the commander's registry, always cover chained commands with `commanderTest` in addition to asserting `testScope.dispatchedIntents`.

@@ -33,7 +33,7 @@ class CanvasCommander extends Commander<CanvasIntent, CanvasState, CanvasEffect>
 
 ## 2. Direct UI Invocation & Reactive Helpers
 
-Trigger undo/redo directly with `commander.undo()` / `commander.redo()` or via the new v2.0.0 `BuildContext` helpers **`context.undo<C>()`** and **`context.redo<C>()`**:
+Trigger undo/redo directly with `commander.undo()` / `commander.redo()` or via the v2 `BuildContext` helpers **`context.undo<C>()`** and **`context.redo<C>()`**:
 
 ```dart
 class CanvasToolbar extends StatelessWidget {
@@ -67,7 +67,7 @@ You can also call `commander.undo()` / `commander.redo()` (or `undoSteps(n)` / `
 
 ## 3. System Intent Dispatch (`dispatchSystem`)
 
-Because v2.0.0 commanders are strictly typed to their feature intent `I` (e.g. `CanvasIntent`), built-in system intents (`UndoIntent`, `RedoIntent`, `ClearHistoryIntent`) are dispatched via **`dispatchSystem(...)`**:
+Because v2 commanders are strictly typed to their feature intent `I` (e.g. `CanvasIntent`), built-in system intents (`UndoIntent`, `RedoIntent`, `ClearHistoryIntent`) are dispatched via **`dispatchSystem(...)`**:
 
 ```dart
 final commander = context.commander<CanvasCommander>();

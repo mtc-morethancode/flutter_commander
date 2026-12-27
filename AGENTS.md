@@ -1,6 +1,6 @@
-# AGENTS.md — `flutter_commander` v2.0.0 Engineering Guide
+# AGENTS.md — `flutter_commander` v2.1 Engineering Guide
 
-This guide defines the canonical architecture, API patterns, testing loop, and anti-patterns for AI coding agents working with `flutter_commander` v2.0.0.
+This guide defines the canonical architecture, API patterns, testing loop, and anti-patterns for AI coding agents working with `flutter_commander` v2.1.
 
 ## 1. Core Architectural Rules
 
@@ -10,7 +10,7 @@ This guide defines the canonical architecture, API patterns, testing loop, and a
 * **Small, Atomic Commands**: Prefer one `Command<MyIntent, S, E>` class per business use case (with explicit `policy`, `debounce`, `throttle`, `retry`, `concurrencyKey`). Reserve inline `on<I>((scope, intent) => ...)` for trivial synchronous UI mutations.
 * **Zero Code Generation**: Pure Dart 3 only. Do not add `build_runner` or generated files for Commander.
 
-## 2. Canonical v2.0.0 API
+## 2. Canonical v2.1 API
 
 | Concern | Canonical API |
 | :--- | :--- |
@@ -32,6 +32,7 @@ This guide defines the canonical architecture, API patterns, testing loop, and a
 | Execution status | `commander.isRunning<T>([key])`, `commander.activeExecutionCount`, `commander.executionStatus` |
 | Post-construction setup | Override `onInit()` (safe to call `dispatch()` and read `late final` fields) |
 | Testing package | `import 'package:commander_test/commander_test.dart';` (in `dev_dependencies`) |
+| Linting package | `commander_lint` + `custom_lint` in `dev_dependencies` (`dart run custom_lint`) |
 
 ## 3. Anti-Patterns (DO NOT Generate)
 
@@ -43,7 +44,8 @@ This guide defines the canonical architecture, API patterns, testing loop, and a
   * Never import `package:flutter_commander/testing.dart` — use `package:commander_test/commander_test.dart`.
 * ❌ **Wrong undo/redo hook**: Never override `shouldRecordHistory` — the real hook is `shouldRecordState`.
 * ❌ **Unchecked effects in state**: Do not store `String? errorMessage` or `bool shouldNavigate` in `State` for one-shot events; emit a `SideEffect`.
-* ❌ **Long `Future.delayed` in tests**: Use `elapse: (tester) => ...` (`fakeAsync`) inside `commanderTest` instead of real wall-clock waits.
+* ❌ **Long `Future.delayed` in tests**: Use `elapse: const Duration(...)` (`fakeAsync`) inside `commanderTest` instead of real wall-clock waits.
+* ❌ **Multi-hop command chaining**: Keep `scope.dispatch(intent)` to **at most 1 hop** for independent follow-ups with their own `ExecutionPolicy` (e.g. `queue` analytics, background refresh, post-login load). Never build `CmdA → CmdB → CmdC` ping-pong chains or split a single atomic transaction across commands—extract a domain service instead, and always cover chained flows with `commanderTest`.
 * ❌ **Unverified `dispatch()` for system intents**: Use `dispatchSystem(const UndoIntent())` instead of casting system intents to `I`.
 * ❌ **Calling `toString()`-heavy tracing in profile mode**: Leave `Commander.includeStateDetailsInTracing` at its default (`kDebugMode`).
 

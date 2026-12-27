@@ -65,7 +65,7 @@ You can also invoke `commander.undo()`, `commander.redo()`, `undoSteps(n)`, or `
 
 ## 3. System Intent Dispatch (`dispatchSystem`)
 
-Because v2.0.0 commanders are strictly typed to `I`, dispatch built-in system intents via `dispatchSystem(...)`:
+Because v2 commanders are strictly typed to `I`, dispatch built-in system intents via `dispatchSystem(...)`:
 
 ```dart
 final commander = context.commander<CanvasCommander>();

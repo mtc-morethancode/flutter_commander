@@ -1,25 +1,31 @@
 ---
 title: Overview & Quickstart
-description: Get started with flutter_commander v2.0.0 in 3 minutes.
+description: Get started with flutter_commander v2.1 in 3 minutes.
 ---
 
 ## Installation
 
-Add `flutter_commander` to your dependencies and `commander_test` to your `dev_dependencies`:
+Add `flutter_commander` to your dependencies, `commander_test` to your `dev_dependencies`, and optionally `custom_lint` + `commander_lint` for static analysis:
 
 ```bash
 flutter pub add flutter_commander
 flutter pub add --dev commander_test
+
+# Optional: static analysis lint rules
+flutter pub add --dev custom_lint commander_lint
 ```
 
 Or manually in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_commander: ^2.0.0
+  flutter_commander: ^2.1.0
 
 dev_dependencies:
-  commander_test: ^2.0.0
+  commander_test: ^2.0.1
+  # Optional: static analysis lint rules
+  custom_lint: ^0.8.1
+  commander_lint: ^2.1.1
 ```
 
 ---

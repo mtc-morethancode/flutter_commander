@@ -3,7 +3,7 @@ title: flutter_commander 🚀
 description: Enterprise MVI + Command Pattern architecture for Flutter.
 template: splash
 hero:
-  tagline: Enterprise MVI + Command Pattern architecture for Flutter with declarative concurrency, first-class side effects, and zero code generation.
+  tagline: Enterprise MVI + Command Pattern architecture for Flutter with declarative concurrency, first-class side effects, a built-in DevTools extension, commander_lint static analysis, and zero code generation.
   image:
     file: ../../assets/logo.png
     alt: flutter_commander logo
@@ -39,6 +39,12 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 	</Card>
 	<Card title="Two-Tier Testing (TDD/SDD)" icon="approve-check">
 		Test entire orchestrators with `commanderTest` or test isolated commands with `TestCommandScope`—100% deterministic and streamless.
+	</Card>
+	<Card title="Built-In DevTools Extension" icon="laptop">
+		Inspect live commanders, execution timelines, state diffs, remote Undo/Redo, and AI snapshots right inside Flutter DevTools' **Commander** tab.
+	</Card>
+	<Card title="Static Analysis (commander_lint)" icon="magnifier">
+		Catch constructor dispatches, missing restart cancellation, conditional `select` pitfalls, and in-place state mutations automatically via `custom_lint`.
 	</Card>
 	<Card title="Zero Code Generation" icon="setting">
 		100% pure Dart 3. Instant compilation, crystal-clear stack traces, and maximum developer velocity.

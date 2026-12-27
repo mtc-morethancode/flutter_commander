@@ -1,6 +1,6 @@
 # Native State Persistence (`SavedStateMixin` & `SavedStateStore`) 💾
 
-Inspired by native mobile state preservation (Android Jetpack's `SavedStateHandle` and Flutter's `StateRestoration`), `flutter_commander` v2.0.0 provides seamless, database-agnostic state persistence with strict intent typing via `SavedStateMixin<I, S, E>`.
+Inspired by native mobile state preservation (Android Jetpack's `SavedStateHandle` and Flutter's `StateRestoration`), `flutter_commander` v2.1 provides seamless, database-agnostic state persistence with strict intent typing via `SavedStateMixin<I, S, E>`.
 
 ---
 
@@ -80,7 +80,7 @@ class CartCommander extends Commander<CartIntent, CartState, CartEffect>
 
 ---
 
-## 4. Key Persistence Guarantees in v2.0.0
+## 4. Key Persistence Guarantees in v2
 
 * **Zero-Flicker, Single-Read Sync Startup**: `restoreStateSync()` restores state during construction and skips the redundant second read when backed by a synchronous store.
 * **Serialized Async Write Queue**: Writes are processed through an internal serialized queue so rapid consecutive state updates always persist in exact chronological order—older snapshots can never overwrite newer ones.

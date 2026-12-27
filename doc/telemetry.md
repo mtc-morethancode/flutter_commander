@@ -1,6 +1,6 @@
 # Observability, DevTools Profiling & Runtime Introspection 📊
 
-`flutter_commander` v2.0.0 provides built-in enterprise observability, zero-overhead profile tracing, native Flutter DevTools integration, and debug VM Service Extensions for live inspection and AI diagnostics.
+`flutter_commander` v2.1 provides built-in enterprise observability, zero-overhead profile tracing, native Flutter DevTools integration, and debug VM Service Extensions for live inspection and AI diagnostics.
 
 ---
 
@@ -133,7 +133,7 @@ final status = commander.executionStatus;
 
 ### Debug VM Service Extensions
 
-In debug builds, `flutter_commander` registers three VM Service Extensions for DevTools plugins and AI diagnostics:
+In debug builds, `flutter_commander` registers debug VM Service Extensions for DevTools plugins and AI diagnostics:
 
 | Extension | Purpose |
 | :--- | :--- |
@@ -156,7 +156,7 @@ Starting with **v2.1.0**, `flutter_commander` bundles an official Flutter DevToo
 
 ## 5. Static Analysis (`commander_lint`)
 
-The companion package `packages/commander_lint` (`custom_lint_builder`) enforces 5 rules directly in your IDE and CI:
+The official companion package [`commander_lint`](https://pub.dev/packages/commander_lint) is published on `pub.dev` (`flutter pub add --dev custom_lint commander_lint`) and enforces 5 rules directly in your IDE and CI (see the full [Static Analysis Guide](lint.md)):
 
 * `avoid_dispatch_in_commander_constructor` (warning)
 * `restart_command_missing_cancellation` (warning)
