@@ -29,23 +29,60 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Check If Already Published on pub.dev
+        id: pubcheck
+        run: |
+          CT_VERSION=$(sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' pubspec.yaml)
+          ALREADY=$(curl -sf https://pub.dev/api/packages/commander_test | python3 -c 'import json, sys; target = sys.argv[1]; data = json.load(sys.stdin); print("true" if any(v.get("version") == target for v in data.get("versions", [])) else "false")' "$CT_VERSION" || echo "false")
+          echo "version=$CT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "already_published=$ALREADY" >> "$GITHUB_OUTPUT"
+          echo "commander_test $CT_VERSION already_published=$ALREADY"
+
+      - name: Wait for Required flutter_commander Version on pub.dev
+        if: steps.pubcheck.outputs.already_published != 'true'
+        run: |
+          MIN_FC_VERSION=$(sed -n 's/^[[:space:]]*flutter_commander:[[:space:]]*["'\'']*[>=^~]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*[^[:space:]"'\'']*\).*/\1/p' pubspec.yaml | head -n 1)
+          if [ -z "$MIN_FC_VERSION" ]; then
+            echo "No concrete flutter_commander minimum version found; continuing."
+            exit 0
+          fi
+          echo "Ensuring flutter_commander $MIN_FC_VERSION is available on pub.dev..."
+          for i in $(seq 1 18); do
+            AVAILABLE=$(curl -sf https://pub.dev/api/packages/flutter_commander | python3 -c 'import json, sys; target = sys.argv[1]; data = json.load(sys.stdin); print("true" if any(v.get("version") == target for v in data.get("versions", [])) else "false")' "$MIN_FC_VERSION" || echo "false")
+            if [ "$AVAILABLE" = "true" ]; then
+              echo "flutter_commander $MIN_FC_VERSION is live on pub.dev!"
+              exit 0
+            fi
+            echo "Attempt $i/18: flutter_commander $MIN_FC_VERSION not live yet, waiting 15s..."
+            sleep 15
+          done
+          echo "::error::Timed out waiting for flutter_commander $MIN_FC_VERSION on pub.dev"
+          exit 1
+
       - name: Remove Local Override (Verify Against Published flutter_commander)
+        if: steps.pubcheck.outputs.already_published != 'true'
         run: rm -f pubspec_overrides.yaml
 
       - name: Install Dependencies
+        if: steps.pubcheck.outputs.already_published != 'true'
         run: flutter pub get
 
       - name: Verify Code Formatting
+        if: steps.pubcheck.outputs.already_published != 'true'
         run: dart format --output=none --set-exit-if-changed .
 
       - name: Static Analysis
+        if: steps.pubcheck.outputs.already_published != 'true'
         run: flutter analyze --fatal-infos
 
       - name: Run Test Suite
+        if: steps.pubcheck.outputs.already_published != 'true'
         run: flutter test
 
       - name: Verify pub.dev Publish Readiness (Dry Run)
+        if: steps.pubcheck.outputs.already_published != 'true'
         run: flutter pub publish --dry-run
 
       - name: Publish Package to pub.dev
+        if: steps.pubcheck.outputs.already_published != 'true'
         run: dart pub publish --force
