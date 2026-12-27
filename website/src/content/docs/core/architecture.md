@@ -3,7 +3,7 @@ title: Architecture & Core Concepts
 description: Deep dive into unidirectional MVI flow, strictly typed intents, SimpleCommander, CommanderView, CommanderViewMixin, and MultiCommanderScope.
 ---
 
-`flutter_commander` v2.0.0 is built on a clean unidirectional **MVI (Model-View-Intent)** + **Command Pattern** architecture with strictly typed intents, composable middleware, and zero code generation.
+`flutter_commander` v2.1 is built on a clean unidirectional **MVI (Model-View-Intent)** + **Command Pattern** architecture with strictly typed intents, composable middleware, and zero code generation.
 
 ```
 [ User Interaction ] ───> [ I extends CommandIntent ]
@@ -29,7 +29,7 @@ description: Deep dive into unidirectional MVI flow, strictly typed intents, Sim
 
 State holds exclusively persistent presentation data. Ephemeral events such as navigation, SnackBars, and modal dialogs travel through a dedicated broadcast channel of **SideEffects**.
 
-In v2.0.0, define a `sealed` base intent class per feature so invalid dispatches are caught at compile time:
+In v2, define a `sealed` base intent class per feature so invalid dispatches are caught at compile time:
 
 ```dart
 // Immutable Presentation State

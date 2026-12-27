@@ -5,10 +5,10 @@
 ## Packages
 
 - `flutter_commander` (`^2.1.0`): runtime library + built-in DevTools **Commander** tab (`import 'package:flutter_commander/flutter_commander.dart';`)
-- `commander_test` (`dev_dependencies`): testing harness (`import 'package:commander_test/commander_test.dart';`) — keeps `test_api` and `matcher` out of production deps.
-- `commander_lint` (`packages/commander_lint`, `custom_lint_builder`): 5 rules (`avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, `prefer_sleep_in_restart_command`).
+- `commander_test` (`^2.0.1`, `dev_dependencies`): testing harness (`import 'package:commander_test/commander_test.dart';`) — keeps `test_api` and `matcher` out of production deps.
+- `commander_lint` (`^2.1.1`, published on `pub.dev` via `custom_lint`): 5 rules (`avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, `prefer_sleep_in_restart_command`).
 
-## Canonical API (v2.0.0)
+## Canonical API (v2.1)
 
 - Core orchestrator: `Commander<I extends CommandIntent, S, E>`
 - Side-effect-free orchestrator: `SimpleCommander<I, S>`
@@ -37,12 +37,13 @@
   - `context.select((C c) => c.state.slice)`
   - `context.undo<C>()`, `context.redo<C>()`
 - Observability & DevTools:
+  - Built-in Flutter DevTools **Commander** tab (Live Commanders, Execution Timeline, State Diff/JSON/Commands Inspector, remote Undo/Redo, Copy AI Snapshot)
   - `Commander.observer = AppObserver()` (crash-isolated)
   - `Commander.enableTimelineTracing` (defaults to `!kReleaseMode`)
   - `Commander.includeStateDetailsInTracing` (defaults to `kDebugMode`)
   - Timeline events: `Command: <CommandType>`, `Commander: StateUpdate (<CommanderType>)`, `Commander: EmitEffect (<CommanderType>)`
-  - `postEvent` events: `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`
-  - Debug VM Service Extensions: `ext.flutter_commander.list`, `ext.flutter_commander.inspect`, `ext.flutter_commander.snapshot`
+  - `postEvent` events: `flutter_commander:created`, `flutter_commander:disposed`, `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`, `flutter_commander:command_finished`
+  - Debug VM Service Extensions: `ext.flutter_commander.list`, `ext.flutter_commander.inspect`, `ext.flutter_commander.snapshot`, `ext.flutter_commander.undo`, `ext.flutter_commander.redo`
 - Testing (`package:commander_test/commander_test.dart`):
   - `commanderTest<C, I, S, E>(..., build:, seed:, act:, elapse:, expectStates:, expectEffects:, strictEffects: true, errors:, verify:)`
   - `TestCommandScope<S, E>` with `states`, `effects`, `dispatchedIntents`, `cancellationToken`

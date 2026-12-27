@@ -9,7 +9,7 @@ description: Step-by-step migration guide from flutter_commander v1.x to v2.0.0.
 
 ## Upgrade Checklist
 
-1. Bump `flutter_commander` to `^2.0.0` and add `commander_test` to `dev_dependencies`.
+1. Bump `flutter_commander` to `^2.1.0` and add `commander_test` (`^2.0.1`) to `dev_dependencies`.
 2. Switch test imports from `package:flutter_commander/testing.dart` to `package:commander_test/commander_test.dart`.
 3. Add a `sealed` intent base class `I extends CommandIntent` to each `Commander`, `SavedStateMixin`, `UndoRedoMixin`, `CommanderView`, and `CommanderViewMixin`.
 4. Replace removed aliases (`ExecutionPolicy.DROP`, `withCancellation`, `expect:`).
@@ -24,10 +24,10 @@ Update `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_commander: ^2.0.0
+  flutter_commander: ^2.1.0
 
 dev_dependencies:
-  commander_test: ^2.0.0
+  commander_test: ^2.0.1
 ```
 
 Replace imports in `test/`:
@@ -146,8 +146,10 @@ Take advantage of `elapse` (`fakeAsync`) for debounced/throttled/retried command
 
 ---
 
-## 6. Optional v2.0.0 Upgrades
+## 6. Optional v2 Upgrades
 
+* Add **`commander_lint`** (`^2.1.1`) alongside `custom_lint` (`^0.8.1`) to catch constructor dispatches, missing `restart` cancellation, conditional `select` pitfalls, and in-place state mutations automatically (`flutter pub add --dev custom_lint commander_lint`).
+* Open the built-in Flutter DevTools **`Commander`** tab (bundled since v2.1.0) to inspect live commanders, execution timelines, state diffs, remote Undo/Redo, and AI snapshots.
 * Replace deeply nested `CommanderScope` widgets with **`MultiCommanderScope`** + **`CommanderProvider`** (and `lazy: true` where appropriate).
 * Migrate `StatefulWidget` screens that own local controllers to **`CommanderViewMixin<W, C, I, S, E>`**.
 * Move constructor-time `dispatch()` calls into **`onInit()`** — v2.0.0 executes `onInit()` post-construction so `late final` fields and `dispatch()` are safe.

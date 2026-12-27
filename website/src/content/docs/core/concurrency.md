@@ -3,13 +3,13 @@ title: Declarative Concurrency Control
 description: Master ExecutionPolicy, debounce, throttle, RetryPolicy, CommandMiddleware, scope.race, scope.listen, and command chaining.
 ---
 
-`flutter_commander` v2.0.0 handles asynchronous race conditions, double taps, debounced searches, throttling, retries, and sequential queues declaratively using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
+`flutter_commander` v2.1 handles asynchronous race conditions, double taps, debounced searches, throttling, retries, and sequential queues declaratively using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
 
 ---
 
 ## The Execution Policies
 
-Each isolated `Command` declares its concurrency policy via `policy` (lowercase enum values only in v2.0.0; uppercase aliases were removed):
+Each isolated `Command` declares its concurrency policy via `policy` (lowercase enum values only in v2; uppercase aliases were removed):
 
 | Policy | Behavior | Typical Use Case |
 | :--- | :--- | :--- |

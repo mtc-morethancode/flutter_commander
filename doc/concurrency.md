@@ -2,13 +2,13 @@
 
 In modern Flutter applications, managing asynchronous race conditions, rapid button taps, debounced searches, rate limits, retries, and sequential queues often leads to brittle stream pipelines or bloated state machines.
 
-`flutter_commander` v2.0.0 solves these concerns declaratively at the command level using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
+`flutter_commander` v2.1 solves these concerns declaratively at the command level using **`ExecutionPolicy`**, **`debounce`**, **`throttle`**, **`retry` (`RetryPolicy`)**, and **`CommandMiddleware`**.
 
 ---
 
 ## The Execution Policies
 
-Each isolated `Command` declares its concurrency policy via the `policy` getter (lowercase enum values only in v2.0.0; uppercase aliases `DROP`/`RESTART`/`QUEUE`/`CONCURRENT` were removed):
+Each isolated `Command` declares its concurrency policy via the `policy` getter (lowercase enum values only in v2; uppercase aliases `DROP`/`RESTART`/`QUEUE`/`CONCURRENT` were removed in v2.0):
 
 | Policy | Behavior | Typical Use Case |
 | :--- | :--- | :--- |

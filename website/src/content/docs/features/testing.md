@@ -3,7 +3,7 @@ title: Two-Tier Testing Guide
 description: Test with package:commander_test — commanderTest (elapse, strictEffects), TestCommandScope (dispatchedIntents), and FakeCommander.
 ---
 
-In `flutter_commander` v2.0.0, all testing utilities live in a dedicated **`commander_test`** dev package so `test_api` and `matcher` are excluded from production builds:
+In `flutter_commander` v2.1, all testing utilities live in a dedicated **`commander_test`** dev package so `test_api` and `matcher` are excluded from production builds:
 
 ```bash
 flutter pub add --dev commander_test
@@ -21,7 +21,7 @@ import 'package:commander_test/commander_test.dart';
 
 ## 1. Orchestrator Testing (`commanderTest`)
 
-> Use `expectStates:` in v2.0.0 (the v1 `expect:` alias was removed).
+> Use `expectStates:` in v2 (the v1 `expect:` alias was removed).
 
 ```dart
 import 'package:commander_test/commander_test.dart';
