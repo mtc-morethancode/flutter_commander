@@ -1,28 +1,28 @@
-# Pub.dev publication ignore file
-# When this file exists, flutter pub publish uses ONLY this file instead of .gitignore.
+# Note: .pubignore completely overrides .gitignore for pub.dev publishing,
+# so keep standard ignored directories listed here as well.
 
-# Documentation website (tracked in git for GH Pages, excluded from pub.dev)
-website/
-
-# CI / GitHub workflows
-.github/
-
-# Build and test artifacts
-build/
-coverage/
-.dart_tool/
-.pub/
-.pub-cache/
-.packages
-.flutter-plugins
-.flutter-plugins-dependencies
-
-# Example app artifacts
-example/build/
-example/.dart_tool/
-
-# IDE and OS
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
 .DS_Store
 .idea/
 .vscode/
-*.iml
+
+# Dart / Flutter build & tooling artifacts
+.dart_tool/
+build/
+coverage/
+pubspec.lock
+**/doc/api/
+**/docs/api/
+**/.dart_tool/
+**/build/
+**/coverage/
+**/pubspec.lock
+
+# Companion packages & repo-only files
+packages/
+website/
+.github/
