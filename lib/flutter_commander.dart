@@ -6,11 +6,14 @@ library;
 export 'src/core/cancellation_token.dart';
 export 'src/core/command.dart';
 export 'src/core/command_interceptor.dart';
+export 'src/core/command_metadata.dart';
+export 'src/core/command_middleware.dart';
 export 'src/core/command_scope.dart';
 export 'src/core/commander_observer.dart';
 export 'src/core/execution_policy.dart';
 export 'src/core/intent.dart';
 export 'src/core/logging_interceptor.dart';
+export 'src/core/retry_policy.dart';
 
 // Commander
 export 'src/commander/commander.dart';
@@ -23,9 +26,8 @@ export 'src/widgets/commander_scope.dart';
 export 'src/widgets/commander_selector.dart';
 export 'src/widgets/commander_state_builder.dart';
 export 'src/widgets/commander_view.dart';
-
-// Testing
-export 'src/testing/test_command_scope.dart';
+export 'src/widgets/commander_view_mixin.dart';
+export 'src/widgets/multi_commander_scope.dart';
 
 // Saved State & Persistence
 export 'src/saved_state/saved_state_handle.dart';

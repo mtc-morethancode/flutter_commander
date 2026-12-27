@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'cancellation_token.dart';
+import 'intent.dart';
 
 /// Context provided to a [Command] during its execution lifecycle.
 ///
 /// Gives access to the current state, synchronous state updates via pure reducers,
-/// one-shot side-effect emissions, and collaborative cancellation helpers.
+/// one-shot side-effect emissions, command chaining, and collaborative cancellation helpers.
 abstract interface class CommandScope<S, E> {
   /// The current state of the commander.
   S get state;
@@ -24,6 +25,12 @@ abstract interface class CommandScope<S, E> {
   /// the persistent presentation state.
   void emitSideEffect(E effect);
 
+  /// Dispatches another [intent] on the owning commander to chain commands.
+  ///
+  /// If this scope has already been cancelled, returns immediately without
+  /// dispatching [intent].
+  Future<void> dispatch(CommandIntent intent);
+
   /// Collaborative cancellation token for this execution instance.
   CancellationToken get cancellationToken;
 
@@ -39,9 +46,6 @@ abstract interface class CommandScope<S, E> {
   /// [future] is running, this method immediately throws [CancellationException]
   /// without waiting for [future] to complete.
   Future<T> race<T>(Future<T> future);
-
-  /// Convenient alias for [race].
-  Future<T> withCancellation<T>(Future<T> future);
 
   /// Executes [operation] in a cancellable manner.
   ///

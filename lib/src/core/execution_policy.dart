@@ -1,5 +1,3 @@
-// ignore_for_file: constant_identifier_names
-
 /// Defines how a [Command] handles concurrent or rapid successive invocations.
 enum ExecutionPolicy {
   /// If the command is currently running, incoming intents of this type
@@ -22,17 +20,5 @@ enum ExecutionPolicy {
   /// Invocations execute concurrently in parallel without blocking or dropping.
   ///
   /// Ideal for independent reads or fire-and-forget operations.
-  concurrent;
-
-  /// Uppercase alias for [ExecutionPolicy.drop].
-  static const ExecutionPolicy DROP = ExecutionPolicy.drop;
-
-  /// Uppercase alias for [ExecutionPolicy.restart].
-  static const ExecutionPolicy RESTART = ExecutionPolicy.restart;
-
-  /// Uppercase alias for [ExecutionPolicy.queue].
-  static const ExecutionPolicy QUEUE = ExecutionPolicy.queue;
-
-  /// Uppercase alias for [ExecutionPolicy.concurrent].
-  static const ExecutionPolicy CONCURRENT = ExecutionPolicy.concurrent;
+  concurrent,
 }

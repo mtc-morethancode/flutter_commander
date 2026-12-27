@@ -3,6 +3,7 @@ import 'dart:async';
 import 'command_scope.dart';
 import 'execution_policy.dart';
 import 'intent.dart';
+import 'retry_policy.dart';
 
 /// Base class for all business logic commands in `flutter_commander`.
 ///
@@ -65,6 +66,17 @@ abstract class Command<I extends CommandIntent, S, E> {
   /// If a new invocation arrives before the duration elapses, the previous timer
   /// is reset.
   Duration? get debounce => null;
+
+  /// Optional leading-edge throttle duration for this command.
+  ///
+  /// When specified and greater than [Duration.zero], the first invocation
+  /// executes immediately and subsequent invocations for the same execution key
+  /// arriving before [throttle] elapses are dropped.
+  Duration? get throttle => null;
+
+  /// Optional automatic retry policy applied when execution fails with a
+  /// non-[CancellationException] error.
+  RetryPolicy? get retry => null;
 
   /// Executes the command logic with the provided [scope] and triggering [intent].
   ///
