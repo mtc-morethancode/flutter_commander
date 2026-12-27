@@ -1,4 +1,3 @@
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_commander/flutter_commander.dart';
 
@@ -42,11 +41,12 @@ class VipDiscountSection extends StatelessWidget {
                 return Switch(
                   value: hasDiscount,
                   onChanged: (_) {
-                    context.dispatch<ShopCommander>(
-                        const ToggleVipDiscountIntent());
-                    context.dispatch<ShopCommander>(
-                      TrackAnalyticsIntent('vip_toggle:$hasDiscount'),
-                    );
+                    context
+                        .commander<ShopCommander>()
+                        .dispatch(const ToggleVipDiscountIntent());
+                    context.commander<ShopCommander>().dispatch(
+                          TrackAnalyticsIntent('vip_toggle:$hasDiscount'),
+                        );
                   },
                 );
               },

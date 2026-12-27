@@ -1,4 +1,3 @@
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_commander/flutter_commander.dart';
 
@@ -24,15 +23,16 @@ class SearchSection extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Live Search (ExecutionPolicy.RESTART)',
+                  'Live Search (ExecutionPolicy.restart)',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
                 IconButton(
-                  tooltip: 'Parallel Refresh (CONCURRENT)',
+                  tooltip: 'Parallel Refresh (ExecutionPolicy.concurrent)',
                   icon: const Icon(Icons.refresh),
                   onPressed: () {
                     context
-                        .dispatch<ShopCommander>(const RefreshCatalogIntent());
+                        .commander<ShopCommander>()
+                        .dispatch(const RefreshCatalogIntent());
                   },
                 ),
               ],
@@ -46,9 +46,9 @@ class SearchSection extends StatelessWidget {
                 isDense: true,
               ),
               onChanged: (text) {
-                context.dispatch<ShopCommander>(SearchProductsIntent(text));
-                context.dispatch<ShopCommander>(
-                    TrackAnalyticsIntent('search:$text'));
+                context
+                    .commander<ShopCommander>()
+                    .dispatch(SearchProductsIntent(text));
               },
             ),
             const SizedBox(height: 8),

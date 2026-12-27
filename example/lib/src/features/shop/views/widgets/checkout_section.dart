@@ -1,4 +1,3 @@
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_commander/flutter_commander.dart';
 
@@ -20,7 +19,7 @@ class CheckoutSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Checkout (ExecutionPolicy.DROP)',
+              'Checkout (ExecutionPolicy.drop)',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 4),
@@ -70,12 +69,13 @@ class CheckoutSection extends StatelessWidget {
                       onPressed: count == 0 || isCheckingOut
                           ? null
                           : () {
-                              context.dispatch<ShopCommander>(
-                                  const CheckoutIntent());
-                              context.dispatch<ShopCommander>(
-                                const TrackAnalyticsIntent(
-                                    'checkout_submitted'),
-                              );
+                              context
+                                  .commander<ShopCommander>()
+                                  .dispatch(const CheckoutIntent());
+                              context.commander<ShopCommander>().dispatch(
+                                    const TrackAnalyticsIntent(
+                                        'checkout_submitted'),
+                                  );
                             },
                       icon: isCheckingOut
                           ? const SizedBox(

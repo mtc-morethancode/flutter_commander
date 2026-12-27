@@ -22,7 +22,7 @@ class RefreshCatalogCommand
   ) async {
     scope.updateState((s) => s.copyWith(isRefreshing: true));
 
-    final featured = await _catalogService.fetchFeatured();
+    final featured = await scope.race(_catalogService.fetchFeatured());
 
     scope.updateState((s) => s.copyWith(
           featuredProducts: featured,

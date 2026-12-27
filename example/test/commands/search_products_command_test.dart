@@ -1,4 +1,4 @@
-import 'package:flutter_commander/flutter_commander.dart';
+import 'package:commander_test/commander_test.dart';
 import 'package:flutter_commander_example/src/core/models/product.dart';
 import 'package:flutter_commander_example/src/core/services/catalog_service.dart';
 import 'package:flutter_commander_example/src/features/shop/commands/search_products_command.dart';
@@ -54,6 +54,11 @@ void main() {
       expect(testScope.states[1].searchResults.length, equals(1));
       expect(
           testScope.states[1].searchResults.first.title, equals('MacBook Pro'));
+      expect(
+        testScope.dispatchedIntents,
+        contains(isA<TrackAnalyticsIntent>()
+            .having((i) => i.event, 'event', 'search:Mac')),
+      );
     });
 
     test('cooperative cancellation prevents state mutation when cancelled',
@@ -65,10 +70,14 @@ void main() {
       // Simulate mid-execution cancellation
       testScope.cancel();
 
-      await command.execute(testScope, const SearchProductsIntent('Mac'));
+      await expectLater(
+        command.execute(testScope, const SearchProductsIntent('Mac')),
+        throwsA(isA<CancellationException>()),
+      );
 
-      // Cancelled scope suppresses updateState
+      // Cancelled scope suppresses updateState and chained dispatches
       expect(testScope.states, isEmpty);
+      expect(testScope.dispatchedIntents, isEmpty);
     });
   });
 }

@@ -1,4 +1,3 @@
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_commander/flutter_commander.dart';
 
@@ -19,7 +18,7 @@ class AnalyticsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'FIFO Analytics Queue (ExecutionPolicy.QUEUE)',
+              'FIFO Analytics Queue (ExecutionPolicy.queue)',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 4),

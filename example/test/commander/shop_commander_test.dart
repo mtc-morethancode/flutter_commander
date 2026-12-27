@@ -1,4 +1,4 @@
-import 'package:flutter_commander/testing.dart';
+import 'package:commander_test/commander_test.dart';
 import 'package:flutter_commander_example/src/core/models/order.dart';
 import 'package:flutter_commander_example/src/core/models/product.dart';
 import 'package:flutter_commander_example/src/core/services/analytics_service.dart';
@@ -53,7 +53,7 @@ void main() {
       analyticsService = FakeAnalyticsService();
     });
 
-    commanderTest<ShopCommander, ShopState, ShopEffect>(
+    commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
       'toggles VIP discount, updates state, and emits ShowSnackbarEffect',
       build: buildCommander,
       act: (commander) => commander.dispatch(const ToggleVipDiscountIntent()),
@@ -68,7 +68,7 @@ void main() {
       },
     );
 
-    commanderTest<ShopCommander, ShopState, ShopEffect>(
+    commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
       'processes checkout from seeded state, clearing cart and emitting confirmation',
       build: buildCommander,
       seed: () => const ShopState(cartItemCount: 3),
@@ -90,7 +90,7 @@ void main() {
       },
     );
 
-    commanderTest<ShopCommander, ShopState, ShopEffect>(
+    commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
       'empty cart checkout does not transition state or emit effects',
       build: buildCommander,
       seed: () => const ShopState(cartItemCount: 0),
