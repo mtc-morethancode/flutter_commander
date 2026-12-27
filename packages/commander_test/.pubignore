@@ -1,0 +1,7 @@
+# Exclude local/CI overrides and build artifacts from the pub.dev archive
+pubspec_overrides.yaml
+pubspec.lock
+.dart_tool/
+build/
+coverage/
+.DS_Store

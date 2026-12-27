@@ -1,0 +1,5 @@
+# Local & CI monorepo override so example develops against the local
+# flutter_commander source tree alongside commander_test from path.
+dependency_overrides:
+  flutter_commander:
+    path: ..
