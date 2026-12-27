@@ -1,7 +1,6 @@
 name: commander_lint
 description: Custom static analysis lint rules for flutter_commander (humans and AI agents).
 version: 2.1.0
-publish_to: none
 homepage: https://github.com/mtc-morethancode/flutter_commander
 repository: https://github.com/mtc-morethancode/flutter_commander/tree/main/packages/commander_lint
 issue_tracker: https://github.com/mtc-morethancode/flutter_commander/issues

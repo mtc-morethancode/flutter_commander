@@ -65,11 +65,12 @@ jobs:
 
           detect_package "root" "pubspec.yaml" "v"
           detect_package "ct" "packages/commander_test/pubspec.yaml" "commander_test-v"
+          detect_package "lint" "packages/commander_lint/pubspec.yaml" "commander_lint-v"
 
       - name: Ensure At Least One Package Has a New Version
         run: |
-          if [ "${{ steps.detect.outputs.root_release }}" != "true" ] && [ "${{ steps.detect.outputs.ct_release }}" != "true" ]; then
-            echo "::error::Neither flutter_commander (${{ steps.detect.outputs.root_tag }}) nor commander_test (${{ steps.detect.outputs.ct_tag }}) has a new version to release."
+          if [ "${{ steps.detect.outputs.root_release }}" != "true" ] && [ "${{ steps.detect.outputs.ct_release }}" != "true" ] && [ "${{ steps.detect.outputs.lint_release }}" != "true" ]; then
+            echo "::error::No package has a new version to release (root=${{ steps.detect.outputs.root_tag }}, commander_test=${{ steps.detect.outputs.ct_tag }}, commander_lint=${{ steps.detect.outputs.lint_tag }})."
             exit 1
           fi
 
@@ -129,6 +130,10 @@ jobs:
             extract_notes "${{ steps.detect.outputs.ct_version }}" "${{ steps.detect.outputs.ct_tag }}" "packages/commander_test/CHANGELOG.md" "RELEASE_NOTES_CT.md" "commander_test"
           fi
 
+          if [ "${{ steps.detect.outputs.lint_release }}" = "true" ]; then
+            extract_notes "${{ steps.detect.outputs.lint_version }}" "${{ steps.detect.outputs.lint_tag }}" "packages/commander_lint/CHANGELOG.md" "RELEASE_NOTES_LINT.md" "commander_lint"
+          fi
+
       - name: Release flutter_commander
         if: ${{ steps.detect.outputs.root_release == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         env:
@@ -159,6 +164,21 @@ jobs:
             --notes-file RELEASE_NOTES_CT.md \
             --target main
 
+      - name: Release commander_lint
+        if: ${{ steps.detect.outputs.lint_release == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.detect.outputs.lint_tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes-file RELEASE_NOTES_LINT.md \
+            --target main
+
       - name: Add Job Summary
         run: |
           echo "## 🚀 Release Processed" >> "$GITHUB_STEP_SUMMARY"
@@ -167,6 +187,7 @@ jobs:
           echo "| :--- | :--- | :--- | :---: |" >> "$GITHUB_STEP_SUMMARY"
           echo "| \`flutter_commander\` | \`${{ steps.detect.outputs.root_version }}\` | \`${{ steps.detect.outputs.root_tag }}\` | ${{ steps.detect.outputs.root_release }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| \`commander_test\` | \`${{ steps.detect.outputs.ct_version }}\` | \`${{ steps.detect.outputs.ct_tag }}\` | ${{ steps.detect.outputs.ct_release }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| \`commander_lint\` | \`${{ steps.detect.outputs.lint_version }}\` | \`${{ steps.detect.outputs.lint_tag }}\` | ${{ steps.detect.outputs.lint_release }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           if [ -z "${{ secrets.RELEASE_PAT }}" ]; then
             echo "> ⚠️ **Aviso sobre automatización pub.dev**: No se detectó \`RELEASE_PAT\`. Los tags creados con \`GITHUB_TOKEN\` no disparan automáticamente los workflows \`publish*.yml\`." >> "$GITHUB_STEP_SUMMARY"
