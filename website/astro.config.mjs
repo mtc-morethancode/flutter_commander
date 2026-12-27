@@ -29,6 +29,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Architecture & Concepts', slug: 'core/architecture' },
 						{ label: 'Declarative Concurrency', slug: 'core/concurrency' },
+						{ label: 'Production Recipes (go_router, dio, get_it)', slug: 'guides/recipes' },
 					],
 				},
 				{
