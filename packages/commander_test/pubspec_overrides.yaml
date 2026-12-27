@@ -1,6 +1,0 @@
-# Local & CI monorepo override so commander_test develops against the
-# local flutter_commander source tree while pubspec.yaml stays publishable
-# with the version constraint (^2.0.0). Ignored by `dart pub publish`.
-dependency_overrides:
-  flutter_commander:
-    path: ../..

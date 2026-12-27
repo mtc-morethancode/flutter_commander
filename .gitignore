@@ -35,6 +35,7 @@ coverage/
 # Avoid committing pubspec.lock for libraries
 pubspec.lock
 packages/*/pubspec.lock
+packages/*/pubspec_overrides.yaml
 example/pubspec.lock
 
 # Documentation website build and dependency directories

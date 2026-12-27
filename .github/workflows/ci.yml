@@ -42,6 +42,7 @@ jobs:
       - name: Install commander_test Dependencies
         run: |
           cd packages/commander_test
+          printf "dependency_overrides:\n  flutter_commander:\n    path: ../..\n" > pubspec_overrides.yaml
           flutter pub get
 
       - name: Static Analysis (commander_test)
