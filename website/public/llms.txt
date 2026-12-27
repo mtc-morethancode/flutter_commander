@@ -56,6 +56,7 @@
 - Removed import: `package:flutter_commander/testing.dart` (use `package:commander_test/commander_test.dart`)
 - Non-existent undo hook: `shouldRecordHistory` (use `shouldRecordState`)
 - One-shot events (SnackBars, dialogs, navigation) stored as sticky booleans/strings in `State`
+- Multi-hop command chaining (`CmdA → CmdB → CmdC`) via `scope.dispatch`: keep `scope.dispatch` to max 1 hop for independent follow-ups (analytics, background refresh); put atomic multi-step logic in a domain service and test chained flows with `commanderTest`
 
 ## Minimal Example
 

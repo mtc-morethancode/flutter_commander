@@ -185,3 +185,11 @@ class StreamStockQuotesCommand
   }
 }
 ```
+
+### Command Chaining Best Practices (`scope.dispatch`)
+
+Use `scope.dispatch(intent)` sparingly (**max 1 hop**) for independent follow-ups that belong in business logic rather than the UI:
+
+* **Good fits:** keeping widgets dumb (e.g. `CheckoutCommand` dispatching a `queue` analytics intent or `concurrent` refresh) and post-success lifecycle triggers (`SignInCommand` → `LoadUserProfileIntent`).
+* **Avoid:** multi-hop ping-pong chains (`CmdA → CmdB → CmdC`), splitting a single atomic transaction across multiple commands (extract a domain service instead), or assuming a `drop`/`throttle` target always executed.
+* **Testing note:** Because `CommandScope.dispatch` validates the target intent at runtime against the commander's registry, always cover chained commands with `commanderTest` in addition to asserting `testScope.dispatchedIntents`.
