@@ -21,8 +21,8 @@ pubspec.lock
 **/build/
 **/coverage/
 **/pubspec.lock
+**/pubspec_overrides.yaml
 
-# Companion packages & repo-only files
-packages/
+# Repo-only files
 website/
 .github/
