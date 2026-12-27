@@ -1,38 +1,27 @@
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 
 import '../commander/commander.dart';
+import '../core/intent.dart';
 import 'undo_redo_intents.dart';
 
 /// A mixin that adds undo/redo (time-travel) state management to any [Commander].
 ///
-/// Eliminates the rigid inheritance diamond problem (such as ReplayBloc / HydratedReplayBloc)
-/// by providing a composable mixin that can be combined freely with any other mixin
-/// (e.g. `SavedStateMixin`).
-///
 /// Features:
-/// - 100% idiomatic Dart mixin architecture (`with UndoRedoMixin<S, E>`).
+/// - Composable Dart mixin architecture (`with UndoRedoMixin<I, S, E>`).
+/// - O(1) FIFO eviction backed by [ListQueue].
 /// - Direct imperative UI invocation (`commander.undo()`, `commander.redo()`).
-/// - Declarative intent dispatch (`context.dispatch(const UndoIntent())`).
+/// - Declarative intent dispatch (`commander.dispatchSystem(const UndoIntent())`),
+///   compatible with `sealed class` intent hierarchies.
 /// - Reactive availability flags ([canUndo], [canRedo]).
-/// - Configurable history limit via [historyLimit] with automatic FIFO eviction.
-/// - Selective state recording via [shouldRecordState] (e.g. skipping loading/transient states).
+/// - Configurable history limit via [historyLimit].
+/// - Selective state recording via [shouldRecordState].
 /// - Multi-step operations via [undoSteps] and [redoSteps].
 /// - Lifecycle hooks: [onUndo], [onRedo], and [onHistoryCleared].
-/// - Unmodifiable inspection stacks ([undoStack], [redoStack]).
-///
-/// Example:
-/// ```dart
-/// class CanvasCommander extends Commander<CanvasState, CanvasEffect>
-///     with UndoRedoMixin<CanvasState, CanvasEffect> {
-///   CanvasCommander() : super(const CanvasState.initial());
-///
-///   @override
-///   int get historyLimit => 25; // keep last 25 operations
-/// }
-/// ```
-mixin UndoRedoMixin<S, E> on Commander<S, E> {
-  final List<S> _undoStack = <S>[];
-  final List<S> _redoStack = <S>[];
+mixin UndoRedoMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
+  final ListQueue<S> _undoStack = ListQueue<S>();
+  final ListQueue<S> _redoStack = ListQueue<S>();
   bool _isUndoingOrRedoing = false;
   S? _lastRecordedState;
 
@@ -72,21 +61,21 @@ mixin UndoRedoMixin<S, E> on Commander<S, E> {
   ///
   /// The last element in this list is the most recent past state (i.e. the next state
   /// that [undo] will restore).
-  List<S> get undoStack => List.unmodifiable(_undoStack);
+  List<S> get undoStack => List<S>.unmodifiable(_undoStack);
 
   /// An unmodifiable view of the redo history stack.
   ///
   /// The last element in this list is the next undone state that [redo] will restore.
-  List<S> get redoStack => List.unmodifiable(_redoStack);
+  List<S> get redoStack => List<S>.unmodifiable(_redoStack);
 
   @override
   void onInit() {
     super.onInit();
     _lastRecordedState ??= state;
     if (autoRegisterUndoRedoIntents) {
-      on<UndoIntent>((scope, intent) => undoSteps(intent.steps));
-      on<RedoIntent>((scope, intent) => redoSteps(intent.steps));
-      on<ClearHistoryIntent>((scope, intent) => clearHistory());
+      onSystem<UndoIntent>((scope, intent) => undoSteps(intent.steps));
+      onSystem<RedoIntent>((scope, intent) => redoSteps(intent.steps));
+      onSystem<ClearHistoryIntent>((scope, intent) => clearHistory());
     }
   }
 
@@ -112,8 +101,9 @@ mixin UndoRedoMixin<S, E> on Commander<S, E> {
     }
 
     final baseline = _lastRecordedState ?? oldState;
+    _lastRecordedState ??= oldState;
     if (shouldRecordState(baseline, newState)) {
-      _undoStack.add(baseline);
+      _undoStack.addLast(baseline);
       _redoStack.clear();
       _lastRecordedState = newState;
       _enforceHistoryLimit();
@@ -142,24 +132,24 @@ mixin UndoRedoMixin<S, E> on Commander<S, E> {
       _undoStack.clear();
       return;
     }
-    if (_undoStack.length > limit) {
-      final excess = _undoStack.length - limit;
-      _undoStack.removeRange(0, excess);
+    while (_undoStack.length > limit) {
+      _undoStack.removeFirst();
     }
   }
 
   /// Undoes the last recorded state change.
   ///
-  /// Reverts state to the previous state in history and pushes the current
-  /// state to [redoStack].
+  /// Reverts state to the previous state in history and pushes the last recorded
+  /// (non-transient) state onto [redoStack].
   ///
   /// If [canUndo] is `false`, this method is a no-op.
   void undo() {
     if (!canUndo || isDisposed) return;
 
     final previousCurrent = state;
+    final recordedCurrent = _lastRecordedState ?? previousCurrent;
     final targetState = _undoStack.removeLast();
-    _redoStack.add(previousCurrent);
+    _redoStack.addLast(recordedCurrent);
 
     _isUndoingOrRedoing = true;
     try {
@@ -174,16 +164,17 @@ mixin UndoRedoMixin<S, E> on Commander<S, E> {
 
   /// Redoes the last undone state change.
   ///
-  /// Reverts state to the next state in [redoStack] and pushes the current
-  /// state back to [undoStack].
+  /// Reverts state to the next state in [redoStack] and pushes the last recorded
+  /// (non-transient) state back onto [undoStack].
   ///
   /// If [canRedo] is `false`, this method is a no-op.
   void redo() {
     if (!canRedo || isDisposed) return;
 
     final previousCurrent = state;
+    final recordedCurrent = _lastRecordedState ?? previousCurrent;
     final targetState = _redoStack.removeLast();
-    _undoStack.add(previousCurrent);
+    _undoStack.addLast(recordedCurrent);
     _enforceHistoryLimit();
 
     _isUndoingOrRedoing = true;
@@ -247,17 +238,11 @@ mixin UndoRedoMixin<S, E> on Commander<S, E> {
   }
 
   /// Lifecycle callback invoked when an [undo] operation completes.
-  ///
-  /// [revertedState] is the new current state, and [previousState] is the state
-  /// that was active immediately before [undo] was called.
   @protected
   @mustCallSuper
   void onUndo(S revertedState, S previousState) {}
 
   /// Lifecycle callback invoked when a [redo] operation completes.
-  ///
-  /// [restoredState] is the new current state, and [previousState] is the state
-  /// that was active immediately before [redo] was called.
   @protected
   @mustCallSuper
   void onRedo(S restoredState, S previousState) {}
