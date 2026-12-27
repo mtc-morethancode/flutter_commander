@@ -32,4 +32,4 @@ No matter which library you are migrating from, `flutter_commander` follows four
    - Control race conditions directly on each Command using `ExecutionPolicy` (`drop`, `restart`, `queue`, `concurrent`) and optional `debounce` or `concurrencyKey`. No external stream operators required.
 
 4. **Zero-Boilerplate UI**:
-   - Use `CommanderView<C, S, E>` to handle state rendering (`build`), one-shot effects (`onEffect`), and rebuild filtering (`shouldRebuild`) in a single widget with zero nested pyramids.
+   - Use `CommanderView<C, I, S, E>` (or `CommanderViewMixin<W, C, I, S, E>` for `StatefulWidget` screens with local controllers) to handle state rendering (`build`), one-shot effects (`onEffect`), and rebuild filtering (`shouldRebuild`) in a single widget with zero nested pyramids.

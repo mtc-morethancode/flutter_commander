@@ -34,11 +34,12 @@ Because `commanderTest` declaratively describes the complete behavior of a use c
 
 ```dart
 // The Specification Contract for a Checkout flow:
-commanderTest<ShopCommander, ShopState, ShopEffect>(
+commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
   'Given an active cart, when checkout succeeds, transitions to loading then confirms order',
   build: () => ShopCommander(paymentService: mockPaymentService),
   seed: () => ShopState.cart(items: [itemA]),
   act: (commander) => commander.dispatch(const CheckoutIntent(cartId: '123')),
+  strictEffects: true,
   expectStates: () => [
     const ShopState.loading(),
     const ShopState.orderConfirmed(orderId: 'ORD-777'),

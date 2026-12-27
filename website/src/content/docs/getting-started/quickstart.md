@@ -1,28 +1,32 @@
 ---
 title: Overview & Quickstart
-description: Get started with flutter_commander in 3 minutes.
+description: Get started with flutter_commander v2.0.0 in 3 minutes.
 ---
 
 ## Installation
 
-Add `flutter_commander` to your `pubspec.yaml` dependencies:
+Add `flutter_commander` to your dependencies and `commander_test` to your `dev_dependencies`:
 
 ```bash
 flutter pub add flutter_commander
+flutter pub add --dev commander_test
 ```
 
-Or manually:
+Or manually in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_commander: ^1.0.0
+  flutter_commander: ^2.0.0
+
+dev_dependencies:
+  commander_test: ^2.0.0
 ```
 
 ---
 
 ## 3-Minute Quickstart
 
-Here is the complete unidirectional MVI flow in a single, self-contained 50-line snippet using **`CommanderView`**:
+Here is the complete, strictly typed unidirectional MVI flow in a single self-contained snippet using **`Commander<I, S, E>`** and **`CommanderView<C, I, S, E>`**:
 
 ```dart
 import 'package:flutter/material.dart';
@@ -34,35 +38,49 @@ class CounterState {
   const CounterState([this.count = 0]);
 }
 
-sealed class CounterEffect { const CounterEffect(); }
+sealed class CounterEffect {
+  const CounterEffect();
+}
+
 class ShowToastEffect extends CounterEffect {
   final String message;
   const ShowToastEffect(this.message);
 }
 
-// 2. Intent
-class IncrementIntent extends CommandIntent { const IncrementIntent(); }
+// 2. Strictly Typed Sealed Intent Hierarchy
+sealed class CounterIntent extends CommandIntent {
+  const CounterIntent();
+}
+
+class IncrementIntent extends CounterIntent {
+  const IncrementIntent();
+}
 
 // 3. Commander Orchestrator (Inline DSL)
-class CounterCommander extends Commander<CounterState, CounterEffect> {
+class CounterCommander
+    extends Commander<CounterIntent, CounterState, CounterEffect> {
   CounterCommander() : super(const CounterState()) {
     on<IncrementIntent>((scope, intent) {
       scope.updateState((s) => CounterState(s.count + 1));
       if (state.count % 5 == 0) {
-        scope.emitSideEffect(ShowToastEffect('Milestone reached: ${state.count}!'));
+        scope.emitSideEffect(
+          ShowToastEffect('Milestone reached: ${state.count}!'),
+        );
       }
     });
   }
 }
 
 // 4. Reactive UI with CommanderView (Zero nested builders!)
-class CounterPage extends CommanderView<CounterCommander, CounterState, CounterEffect> {
+class CounterPage extends CommanderView<CounterCommander, CounterIntent,
+    CounterState, CounterEffect> {
   const CounterPage({super.key});
 
   @override
   void onEffect(BuildContext context, CounterEffect effect) {
     if (effect is ShowToastEffect) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(effect.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(effect.message)));
     }
   }
 
@@ -71,10 +89,13 @@ class CounterPage extends CommanderView<CounterCommander, CounterState, CounterE
     return Scaffold(
       appBar: AppBar(title: const Text('Commander Counter')),
       body: Center(
-        child: Text('Count: ${state.count}', style: const TextStyle(fontSize: 32)),
+        child: Text(
+          'Count: ${state.count}',
+          style: const TextStyle(fontSize: 32),
+        ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.dispatch<CounterCommander>(const IncrementIntent()),
+        onPressed: () => dispatch(context, const IncrementIntent()),
         child: const Icon(Icons.add),
       ),
     );
@@ -93,4 +114,4 @@ void main() {
 }
 ```
 
-That's it! Strict unidirectional flow, persistent presentation state, first-class one-shot side effects, and clean, declarative UI with zero nesting.
+> **Tip:** For features without one-shot side effects, extend `SimpleCommander<I, S>` and pair it with `SimpleCommanderView<C, I, S>`. For `StatefulWidget` screens with local controllers (`TextEditingController`, `ScrollController`), mix in `CommanderViewMixin<W, C, I, S, E>`.
