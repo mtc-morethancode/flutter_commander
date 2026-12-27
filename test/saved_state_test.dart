@@ -50,8 +50,9 @@ class SetNoteIntent extends CommandIntent {
 
 // --- Test Commanders with SavedStateMixin ---
 
-class SyncCounterCommander extends Commander<CounterState, CounterEffect>
-    with SavedStateMixin<CounterState, CounterEffect> {
+class SyncCounterCommander
+    extends Commander<CommandIntent, CounterState, CounterEffect>
+    with SavedStateMixin<CommandIntent, CounterState, CounterEffect> {
   final SavedStateStore? _customStore;
 
   SyncCounterCommander({SavedStateStore? store})
@@ -78,8 +79,9 @@ class SyncCounterCommander extends Commander<CounterState, CounterEffect>
       CounterState.fromJson(json);
 }
 
-class AsyncCounterCommander extends Commander<CounterState, CounterEffect>
-    with SavedStateMixin<CounterState, CounterEffect> {
+class AsyncCounterCommander
+    extends Commander<CommandIntent, CounterState, CounterEffect>
+    with SavedStateMixin<CommandIntent, CounterState, CounterEffect> {
   final SavedStateStore? _customStore;
   final Duration? _debounce;
   final List<Object> caughtErrors = [];
@@ -443,8 +445,8 @@ void main() {
   });
 }
 
-class _TestView
-    extends CommanderView<SyncCounterCommander, CounterState, CounterEffect> {
+class _TestView extends CommanderView<SyncCounterCommander, CommandIntent,
+    CounterState, CounterEffect> {
   const _TestView();
 
   @override
@@ -455,7 +457,8 @@ class _TestView
         Text('Note: ${state.note}'),
         ElevatedButton(
           onPressed: () =>
-              context.dispatch<SyncCounterCommander>(const IncrementIntent()),
+              context.dispatch<SyncCounterCommander, CommandIntent>(
+                  const IncrementIntent()),
           child: const Text('+1'),
         ),
       ],

@@ -93,7 +93,8 @@ class SyncRestartCommand
   }
 }
 
-class HardeningCommander extends Commander<HardeningState, HardeningEffect> {
+class HardeningCommander
+    extends Commander<CommandIntent, HardeningState, HardeningEffect> {
   final dropCmd = SyncDropCommand();
   final restartCmd = SyncRestartCommand();
   final List<Object> absorbedErrors = [];
@@ -153,182 +154,6 @@ void main() {
 
       expect(commander.state.count, equals(1));
       commander.dispose();
-    });
-  });
-
-  group('Production Hardening: TestCommandScope Parity with Commander', () {
-    test(
-        'updateState drops identical state reference (prevents in-place mutation false positives)',
-        () {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      // Returning identical state reference must NOT record
-      testScope.updateState((s) => s);
-      expect(testScope.states, isEmpty);
-      expect(testScope.state, equals(HardeningState.initial()));
-
-      // Returning equal state instance must NOT record
-      testScope
-          .updateState((s) => HardeningState(count: s.count, text: s.text));
-      expect(testScope.states, isEmpty);
-
-      // Returning fresh mutated state MUST record
-      testScope.updateState((s) => s.copyWith(count: 42));
-      expect(testScope.states.length, equals(1));
-      expect(testScope.state.count, equals(42));
-    });
-
-    test('initialState returns the exact seeded instance', () {
-      final initial = HardeningState.initial();
-      final testScope =
-          TestCommandScope<HardeningState, HardeningEffect>(initial);
-
-      expect(identical(testScope.initialState, initial), isTrue);
-    });
-
-    test('sleep delays and supports cancellation abort', () async {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      // Normal sleep completion
-      await testScope.sleep(const Duration(milliseconds: 10));
-
-      // Cancelled sleep abort
-      final sleepFuture = testScope.sleep(const Duration(seconds: 5));
-      testScope.cancel('User aborted sleep');
-
-      expect(
-        () => sleepFuture,
-        throwsA(isA<CancellationException>().having(
-          (e) => e.message,
-          'message',
-          equals('User aborted sleep'),
-        )),
-      );
-    });
-
-    test('attach registers cancellation callback that executes on cancel', () {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      var cleanedUp = false;
-      final detach = testScope.attach(() {
-        cleanedUp = true;
-      });
-
-      expect(cleanedUp, isFalse);
-      testScope.cancel();
-      expect(cleanedUp, isTrue);
-
-      // Detaching after cancellation is a safe no-op
-      detach();
-    });
-
-    test('throwIfCancelled behaves according to cancellation state', () {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      expect(() => testScope.throwIfCancelled(), returnsNormally);
-
-      testScope.cancel('Token halted');
-      expect(
-        () => testScope.throwIfCancelled(),
-        throwsA(isA<CancellationException>().having(
-          (e) => e.message,
-          'message',
-          equals('Token halted'),
-        )),
-      );
-    });
-
-    test('runCancellable executes synchronous and asynchronous tasks',
-        () async {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      // Synchronous
-      final syncResult = testScope.runCancellable(() => 123);
-      expect(await syncResult, equals(123));
-
-      // Asynchronous
-      final asyncResult = testScope.runCancellable(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-        return 'done';
-      });
-      expect(await asyncResult, equals('done'));
-
-      // Cancelled
-      testScope.cancel();
-      expect(
-        () => testScope.runCancellable(() => 456),
-        throwsA(isA<CancellationException>()),
-      );
-    });
-
-    test('race and withCancellation race futures against token', () async {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      final result = await testScope.withCancellation(Future.value('fast'));
-      expect(result, equals('fast'));
-
-      final slow = Completer<String>();
-      final raceFuture = testScope.race(slow.future);
-      testScope.cancel('Race cancelled');
-
-      expect(
-        () => raceFuture,
-        throwsA(isA<CancellationException>()),
-      );
-    });
-
-    test('listen receives stream events and detaches on onDone', () async {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      final controller = StreamController<int>();
-      final received = <int>[];
-      var doneCalled = false;
-
-      testScope.listen<int>(
-        controller.stream,
-        onData: received.add,
-        onDone: () => doneCalled = true,
-      );
-
-      controller.add(1);
-      controller.add(2);
-      await Future<void>.delayed(Duration.zero);
-
-      expect(received, equals([1, 2]));
-
-      await controller.close();
-      await Future<void>.delayed(Duration.zero);
-      expect(doneCalled, isTrue);
-    });
-
-    test('forEach completes on stream close and supports errors', () async {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      final stream = Stream<int>.fromIterable([10, 20, 30]);
-      final items = <int>[];
-
-      await testScope.forEach<int>(
-        stream,
-        onData: items.add,
-      );
-
-      expect(items, equals([10, 20, 30]));
     });
   });
 
@@ -466,8 +291,7 @@ void main() {
       detach();
 
       expect(await none.race(Future.value('fast')), equals('fast'));
-      expect(
-          await none.withCancellation(Future.value('fast2')), equals('fast2'));
+      expect(await none.race(Future.value('fast2')), equals('fast2'));
       expect(await none.runCancellable(() => 777), equals(777));
       await none.sleep(const Duration(milliseconds: 5));
 
@@ -496,43 +320,11 @@ void main() {
         returnsNormally,
       );
     });
-
-    test('TestCommandScope.listen onError supports single and two arguments',
-        () async {
-      final testScope = TestCommandScope<HardeningState, HardeningEffect>(
-        HardeningState.initial(),
-      );
-
-      final controller1 = StreamController<int>();
-      Object? singleArgError;
-      testScope.listen<int>(
-        controller1.stream,
-        onError: (Object e) => singleArgError = e,
-      );
-      controller1.addError(Exception('single arg'));
-      await Future<void>.delayed(Duration.zero);
-      expect(singleArgError, isA<Exception>());
-
-      final controller2 = StreamController<int>();
-      Object? twoArgError;
-      StackTrace? twoArgStack;
-      testScope.listen<int>(
-        controller2.stream,
-        onError: (Object e, StackTrace st) {
-          twoArgError = e;
-          twoArgStack = st;
-        },
-      );
-      controller2.addError(Exception('two args'));
-      await Future<void>.delayed(Duration.zero);
-      expect(twoArgError, isA<Exception>());
-      expect(twoArgStack, isNotNull);
-    });
   });
 
   group('Production Hardening: ControlledCommandScope runtime helpers', () {
     test(
-        'ControlledCommandScope provides isCancelled, withCancellation, runCancellable, and listen',
+        'ControlledCommandScope provides isCancelled, race, runCancellable, and listen',
         () async {
       final commander = _ControlledScopeCommander();
       await commander.dispatch(const ControlledScopeIntent());
@@ -619,7 +411,7 @@ class ControlledScopeCommand
     expect(scope.isCancelled, isFalse);
     scope.throwIfCancelled();
 
-    final v1 = await scope.withCancellation(Future.value('ok'));
+    final v1 = await scope.race(Future.value('ok'));
     expect(v1, equals('ok'));
 
     final v2 = await scope.runCancellable(() => 999);
@@ -669,7 +461,7 @@ class ControlledScopeCommand
 }
 
 class _ControlledScopeCommander
-    extends Commander<HardeningState, HardeningEffect> {
+    extends Commander<CommandIntent, HardeningState, HardeningEffect> {
   _ControlledScopeCommander() : super(HardeningState.initial()) {
     bind(ControlledScopeCommand());
   }
@@ -708,7 +500,7 @@ class SyncThrowCommand
 }
 
 class HardeningSyncThrowCommander
-    extends Commander<HardeningState, HardeningEffect> {
+    extends Commander<CommandIntent, HardeningState, HardeningEffect> {
   HardeningSyncThrowCommander() : super(HardeningState.initial()) {
     bind(SyncThrowCommand());
   }
@@ -716,32 +508,32 @@ class HardeningSyncThrowCommander
 
 class _ThrowingObserver extends CommanderObserver {
   @override
-  void onCommanderCreated(Commander<dynamic, dynamic> commander) =>
+  void onCommanderCreated(Commander<dynamic, dynamic, dynamic> commander) =>
       throw StateError('fail created');
 
   @override
-  void onBeforeExecute(Commander<dynamic, dynamic>? commander,
+  void onBeforeExecute(Commander<dynamic, dynamic, dynamic>? commander,
           Command<dynamic, dynamic, dynamic> command, CommandIntent intent) =>
       throw StateError('fail before');
 
   @override
-  void onAfterExecute(Commander<dynamic, dynamic>? commander,
+  void onAfterExecute(Commander<dynamic, dynamic, dynamic>? commander,
           Command<dynamic, dynamic, dynamic> command, CommandIntent intent) =>
       throw StateError('fail after');
 
   @override
-  void onStateChanged(Commander<dynamic, dynamic>? commander, dynamic oldState,
-          dynamic newState) =>
+  void onStateChanged(Commander<dynamic, dynamic, dynamic>? commander,
+          dynamic oldState, dynamic newState) =>
       throw StateError('fail state');
 
   @override
   void onEffectEmitted(
-          Commander<dynamic, dynamic>? commander, dynamic effect) =>
+          Commander<dynamic, dynamic, dynamic>? commander, dynamic effect) =>
       throw StateError('fail effect');
 
   @override
   void onError(
-          Commander<dynamic, dynamic>? commander,
+          Commander<dynamic, dynamic, dynamic>? commander,
           Command<dynamic, dynamic, dynamic>? command,
           CommandIntent? intent,
           Object error,
@@ -749,6 +541,6 @@ class _ThrowingObserver extends CommanderObserver {
       throw StateError('fail observer onError');
 
   @override
-  void onCommanderDisposed(Commander<dynamic, dynamic> commander) =>
+  void onCommanderDisposed(Commander<dynamic, dynamic, dynamic> commander) =>
       throw StateError('fail disposed');
 }

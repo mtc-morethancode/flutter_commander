@@ -64,8 +64,9 @@ class DelayedAsyncStore implements SavedStateStore {
 }
 
 // Commander with default conflict resolution (keeps user in-flight state)
-class DefaultConflictCommander extends Commander<PersistState, PersistEffect>
-    with SavedStateMixin<PersistState, PersistEffect> {
+class DefaultConflictCommander
+    extends Commander<CommandIntent, PersistState, PersistEffect>
+    with SavedStateMixin<CommandIntent, PersistState, PersistEffect> {
   final SavedStateStore _store;
 
   DefaultConflictCommander(this._store)
@@ -96,8 +97,9 @@ class DefaultConflictCommander extends Commander<PersistState, PersistEffect>
 }
 
 // Commander with custom conflict resolution merging disk note with in-memory count
-class MergingConflictCommander extends Commander<PersistState, PersistEffect>
-    with SavedStateMixin<PersistState, PersistEffect> {
+class MergingConflictCommander
+    extends Commander<CommandIntent, PersistState, PersistEffect>
+    with SavedStateMixin<CommandIntent, PersistState, PersistEffect> {
   final SavedStateStore _store;
 
   MergingConflictCommander(this._store)
@@ -132,8 +134,8 @@ class MergingConflictCommander extends Commander<PersistState, PersistEffect>
 }
 
 // Test views for active route ghost effect testing
-class ScreenAView extends CommanderView<DefaultConflictCommander, PersistState,
-    PersistEffect> {
+class ScreenAView extends CommanderView<DefaultConflictCommander, CommandIntent,
+    PersistState, PersistEffect> {
   final List<String> receivedEffects;
 
   const ScreenAView({super.key, required this.receivedEffects});

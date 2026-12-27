@@ -172,7 +172,8 @@ class AlwaysFailsCommand extends Command<FailingIntent, ItemState, ItemEffect> {
 }
 
 // Commander with custom onError handling
-class ErrorHandlingCommander extends Commander<ItemState, ItemEffect> {
+class ErrorHandlingCommander
+    extends Commander<CommandIntent, ItemState, ItemEffect> {
   final List<String> caughtErrors = [];
 
   ErrorHandlingCommander() : super(const ItemState()) {
@@ -187,7 +188,8 @@ class ErrorHandlingCommander extends Commander<ItemState, ItemEffect> {
 }
 
 // Commander with default onError handling (rethrow)
-class DefaultErrorCommander extends Commander<ItemState, ItemEffect> {
+class DefaultErrorCommander
+    extends Commander<CommandIntent, ItemState, ItemEffect> {
   DefaultErrorCommander() : super(const ItemState()) {
     bind(AlwaysFailsCommand());
   }
@@ -251,12 +253,12 @@ class TestObserver extends CommanderObserver {
   int disposedCount = 0;
 
   @override
-  void onCommanderCreated(Commander<dynamic, dynamic> commander) =>
+  void onCommanderCreated(Commander<dynamic, dynamic, dynamic> commander) =>
       createdCount++;
 
   @override
   void onBeforeExecute(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     Command<dynamic, dynamic, dynamic> command,
     CommandIntent intent,
   ) =>
@@ -264,7 +266,7 @@ class TestObserver extends CommanderObserver {
 
   @override
   void onAfterExecute(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     Command<dynamic, dynamic, dynamic> command,
     CommandIntent intent,
   ) =>
@@ -272,7 +274,7 @@ class TestObserver extends CommanderObserver {
 
   @override
   void onStateChanged(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     dynamic oldState,
     dynamic newState,
   ) =>
@@ -280,14 +282,14 @@ class TestObserver extends CommanderObserver {
 
   @override
   void onEffectEmitted(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     dynamic effect,
   ) =>
       effectCount++;
 
   @override
   void onError(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     Command<dynamic, dynamic, dynamic>? command,
     CommandIntent? intent,
     Object error,
@@ -296,7 +298,7 @@ class TestObserver extends CommanderObserver {
       errorCount++;
 
   @override
-  void onCommanderDisposed(Commander<dynamic, dynamic> commander) =>
+  void onCommanderDisposed(Commander<dynamic, dynamic, dynamic> commander) =>
       disposedCount++;
 }
 
@@ -644,18 +646,18 @@ class DirectCommanderObserver extends CommanderObserver {
   bool disposed = false;
 
   @override
-  void onCommanderCreated(Commander<dynamic, dynamic> commander) {
+  void onCommanderCreated(Commander<dynamic, dynamic, dynamic> commander) {
     created = true;
   }
 
   @override
-  void onCommanderDisposed(Commander<dynamic, dynamic> commander) {
+  void onCommanderDisposed(Commander<dynamic, dynamic, dynamic> commander) {
     disposed = true;
   }
 }
 
 // Helper test commander to expose protected members for testing
-class CommanderImpl extends Commander<ItemState, ItemEffect> {
+class CommanderImpl extends Commander<CommandIntent, ItemState, ItemEffect> {
   CommanderImpl(super.initialState);
 
   void bindPublic<I extends CommandIntent>(

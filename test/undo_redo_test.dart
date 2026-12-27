@@ -49,8 +49,9 @@ class SetLoadingIntent extends CommandIntent {
 // Test Commanders
 // ---------------------------------------------------------------------------
 
-class BasicUndoRedoCommander extends Commander<CounterState, void>
-    with UndoRedoMixin<CounterState, void> {
+class BasicUndoRedoCommander
+    extends Commander<CommandIntent, CounterState, void>
+    with UndoRedoMixin<CommandIntent, CounterState, void> {
   BasicUndoRedoCommander([int initialCount = 0])
       : super(CounterState(initialCount)) {
     on<IncrementIntent>((scope, intent) {
@@ -62,8 +63,9 @@ class BasicUndoRedoCommander extends Commander<CounterState, void>
   }
 }
 
-class LimitedUndoRedoCommander extends Commander<CounterState, void>
-    with UndoRedoMixin<CounterState, void> {
+class LimitedUndoRedoCommander
+    extends Commander<CommandIntent, CounterState, void>
+    with UndoRedoMixin<CommandIntent, CounterState, void> {
   LimitedUndoRedoCommander({required this.limit})
       : super(const CounterState(0)) {
     on<IncrementIntent>((scope, intent) {
@@ -77,8 +79,9 @@ class LimitedUndoRedoCommander extends Commander<CounterState, void>
   int? get historyLimit => limit;
 }
 
-class FilteredUndoRedoCommander extends Commander<CounterState, void>
-    with UndoRedoMixin<CounterState, void> {
+class FilteredUndoRedoCommander
+    extends Commander<CommandIntent, CounterState, void>
+    with UndoRedoMixin<CommandIntent, CounterState, void> {
   FilteredUndoRedoCommander() : super(const CounterState(0)) {
     on<IncrementIntent>((scope, intent) {
       scope.updateState((s) => s.copyWith(count: s.count + intent.amount));
@@ -95,8 +98,8 @@ class FilteredUndoRedoCommander extends Commander<CounterState, void>
   }
 }
 
-class HookTrackingCommander extends Commander<CounterState, void>
-    with UndoRedoMixin<CounterState, void> {
+class HookTrackingCommander extends Commander<CommandIntent, CounterState, void>
+    with UndoRedoMixin<CommandIntent, CounterState, void> {
   HookTrackingCommander() : super(const CounterState(0)) {
     on<IncrementIntent>((scope, intent) {
       scope.updateState((s) => s.copyWith(count: s.count + intent.amount));
@@ -124,8 +127,8 @@ class HookTrackingCommander extends Commander<CounterState, void>
   }
 }
 
-class NoAutoIntentCommander extends Commander<CounterState, void>
-    with UndoRedoMixin<CounterState, void> {
+class NoAutoIntentCommander extends Commander<CommandIntent, CounterState, void>
+    with UndoRedoMixin<CommandIntent, CounterState, void> {
   NoAutoIntentCommander() : super(const CounterState(0)) {
     on<IncrementIntent>((scope, intent) {
       scope.updateState((s) => s.copyWith(count: s.count + intent.amount));
@@ -136,8 +139,8 @@ class NoAutoIntentCommander extends Commander<CounterState, void>
   bool get autoRegisterUndoRedoIntents => false;
 }
 
-class DynamicLimitCommander extends Commander<CounterState, void>
-    with UndoRedoMixin<CounterState, void> {
+class DynamicLimitCommander extends Commander<CommandIntent, CounterState, void>
+    with UndoRedoMixin<CommandIntent, CounterState, void> {
   DynamicLimitCommander() : super(const CounterState(0)) {
     on<IncrementIntent>((scope, intent) {
       scope.updateState((s) => s.copyWith(count: s.count + intent.amount));
@@ -151,7 +154,7 @@ class DynamicLimitCommander extends Commander<CounterState, void>
 }
 
 // Custom mixin to test multiple mixins composition without diamond problem
-mixin ExtraFeatureMixin<S, E> on Commander<S, E> {
+mixin ExtraFeatureMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
   bool extraFeatureInitialized = false;
 
   @override
@@ -165,10 +168,10 @@ mixin ExtraFeatureMixin<S, E> on Commander<S, E> {
   }
 }
 
-class MultiMixinCommander extends Commander<CounterState, void>
+class MultiMixinCommander extends Commander<CommandIntent, CounterState, void>
     with
-        ExtraFeatureMixin<CounterState, void>,
-        UndoRedoMixin<CounterState, void> {
+        ExtraFeatureMixin<CommandIntent, CounterState, void>,
+        UndoRedoMixin<CommandIntent, CounterState, void> {
   MultiMixinCommander() : super(const CounterState(0)) {
     on<IncrementIntent>((scope, intent) {
       scope.updateState((s) => s.copyWith(count: s.count + intent.amount));
@@ -181,7 +184,7 @@ class TestObserver extends CommanderObserver {
 
   @override
   void onStateChanged(
-    Commander<dynamic, dynamic>? commander,
+    Commander<dynamic, dynamic, dynamic>? commander,
     dynamic oldState,
     dynamic newState,
   ) {
@@ -528,19 +531,19 @@ void main() {
       await commander.dispatch(const IncrementIntent(2));
       expect(commander.state.count, 3);
 
-      await commander.dispatch(const UndoIntent());
+      await commander.dispatchSystem(const UndoIntent());
       expect(commander.state.count, 1);
 
-      await commander.dispatch(const RedoIntent());
+      await commander.dispatchSystem(const RedoIntent());
       expect(commander.state.count, 3);
 
-      await commander.dispatch(const UndoIntent(2));
+      await commander.dispatchSystem(const UndoIntent(2));
       expect(commander.state.count, 0);
 
-      await commander.dispatch(const RedoIntent(2));
+      await commander.dispatchSystem(const RedoIntent(2));
       expect(commander.state.count, 3);
 
-      await commander.dispatch(const ClearHistoryIntent());
+      await commander.dispatchSystem(const ClearHistoryIntent());
       expect(commander.canUndo, isFalse);
       expect(commander.canRedo, isFalse);
     });
@@ -553,7 +556,7 @@ void main() {
 
       // Dispatching unregistered intent throws UnregisteredIntentException
       expect(
-        () => commander.dispatch(const UndoIntent()),
+        () => commander.dispatchSystem(const UndoIntent()),
         throwsA(isA<UnregisteredIntentException>()),
       );
     });
@@ -597,6 +600,7 @@ void main() {
     test('composes freely with other mixins without diamond inheritance',
         () async {
       final commander = MultiMixinCommander();
+      commander.ensureInitialized();
       expect(commander.extraFeatureInitialized, isTrue);
 
       await commander.dispatch(const IncrementIntent(5));
@@ -745,8 +749,7 @@ void main() {
                   return ElevatedButton(
                     key: const Key('btn-dispatch-undo'),
                     onPressed: () {
-                      context
-                          .dispatch<BasicUndoRedoCommander>(const UndoIntent());
+                      context.undo<BasicUndoRedoCommander>();
                     },
                     child: const Text('Dispatch Undo'),
                   );

@@ -51,7 +51,8 @@ class ErrorIntent extends CommandIntent {
   const ErrorIntent();
 }
 
-class TelemetryCommander extends Commander<TelemetryState, TelemetryEffect> {
+class TelemetryCommander
+    extends Commander<CommandIntent, TelemetryState, TelemetryEffect> {
   TelemetryCommander() : super(const TelemetryState(0)) {
     // 1. Synchronous inline command
     on<FastIntent>((scope, intent) {

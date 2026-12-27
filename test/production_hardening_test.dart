@@ -36,7 +36,8 @@ class MutateLabelIntent extends CommandIntent {
   const MutateLabelIntent(this.label);
 }
 
-class HardeningCommander extends Commander<HardeningState, HardeningEffect> {
+class HardeningCommander
+    extends Commander<CommandIntent, HardeningState, HardeningEffect> {
   HardeningCommander({super.interceptors})
       : super(const HardeningState(count: 0, label: 'initial')) {
     on<SyncIncIntent>((scope, intent) {
@@ -69,7 +70,7 @@ class _WidgetDispatchingInInitStateState
   void initState() {
     super.initState();
     // Synchronously dispatch an intent that immediately mutates state via updateState
-    context.dispatch<HardeningCommander>(const SyncIncIntent());
+    context.dispatch<HardeningCommander, CommandIntent>(const SyncIncIntent());
   }
 
   @override
@@ -138,20 +139,20 @@ class CountingObserver extends CommanderObserver {
   int errorCount = 0;
 
   @override
-  void onBeforeExecute(Commander<dynamic, dynamic>? commander,
+  void onBeforeExecute(Commander<dynamic, dynamic, dynamic>? commander,
       Command<dynamic, dynamic, dynamic> command, CommandIntent intent) {
     beforeCount++;
   }
 
   @override
-  void onAfterExecute(Commander<dynamic, dynamic>? commander,
+  void onAfterExecute(Commander<dynamic, dynamic, dynamic>? commander,
       Command<dynamic, dynamic, dynamic> command, CommandIntent intent) {
     afterCount++;
   }
 
   @override
   void onError(
-      Commander<dynamic, dynamic>? commander,
+      Commander<dynamic, dynamic, dynamic>? commander,
       Command<dynamic, dynamic, dynamic>? command,
       CommandIntent? intent,
       Object error,

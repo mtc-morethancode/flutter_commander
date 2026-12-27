@@ -105,7 +105,8 @@ class FailingCommand extends Command<FailIntent, CounterState, CounterEffect> {
   }
 }
 
-class TestCommander extends Commander<CounterState, CounterEffect> {
+class TestCommander
+    extends Commander<CommandIntent, CounterState, CounterEffect> {
   TestCommander({super.interceptors})
       : super(const CounterState(value: 0, label: 'initial')) {
     bind(IncrementCommand());

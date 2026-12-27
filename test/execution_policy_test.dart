@@ -135,7 +135,8 @@ class ConcurrentCommand
   }
 }
 
-class ConcurrencyTestCommander extends Commander<TestState, TestEffect> {
+class ConcurrencyTestCommander
+    extends Commander<CommandIntent, TestState, TestEffect> {
   final DropCommand dropCommand;
   final RestartCommand restartCommand;
   final QueueCommand queueCommand;
