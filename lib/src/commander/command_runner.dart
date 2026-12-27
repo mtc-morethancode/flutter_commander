@@ -12,6 +12,7 @@ import '../core/command_scope.dart';
 import '../core/execution_policy.dart';
 import '../core/intent.dart';
 import '../core/retry_policy.dart';
+import '../core/vm_service_extension.dart';
 import 'commander.dart';
 
 /// Runner responsible for orchestrating command execution under their specified
@@ -711,9 +712,14 @@ class CommandRunner<S, E> {
     String reason,
   ) {
     if (Commander.enableTimelineTracing) {
+      final commanderId =
+          _commander != null ? commanderDebugId(_commander!) : null;
       developer.postEvent(
         'flutter_commander:intent_dropped',
         <String, Object?>{
+          if (commanderId != null) 'commanderId': commanderId,
+          if (_commander != null)
+            'commander': _commander.runtimeType.toString(),
           'command': command.runtimeType.toString(),
           'intent': intent.runtimeType.toString(),
           'policy': reason,
@@ -743,9 +749,14 @@ class CommandRunner<S, E> {
     CommandIntent intent,
   ) {
     if (Commander.enableTimelineTracing) {
+      final commanderId =
+          _commander != null ? commanderDebugId(_commander!) : null;
       developer.postEvent(
         'flutter_commander:command_restarted',
         <String, Object?>{
+          if (commanderId != null) 'commanderId': commanderId,
+          if (_commander != null)
+            'commander': _commander.runtimeType.toString(),
           'command': command.runtimeType.toString(),
           'intent': intent.runtimeType.toString(),
         },
@@ -769,6 +780,23 @@ class CommandRunner<S, E> {
     Duration duration,
     CommandExecutionStatus status,
   ) {
+    if (Commander.enableTimelineTracing) {
+      final commanderId =
+          _commander != null ? commanderDebugId(_commander!) : null;
+      developer.postEvent(
+        'flutter_commander:command_finished',
+        <String, Object?>{
+          if (commanderId != null) 'commanderId': commanderId,
+          if (_commander != null)
+            'commander': _commander.runtimeType.toString(),
+          'command': command.runtimeType.toString(),
+          'intent': intent.runtimeType.toString(),
+          'policy': command.policy.name,
+          'durationMs': duration.inMilliseconds,
+          'status': status.name,
+        },
+      );
+    }
     if (Commander.observer != null) {
       try {
         Commander.observer!.onExecutionFinished(
