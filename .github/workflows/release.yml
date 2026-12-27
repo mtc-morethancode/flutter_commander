@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Simular release sin crear tag ni release de GitHub'
+        description: 'Simular release sin crear tags ni releases de GitHub'
         type: boolean
         default: false
 
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   release:
-    name: Create Tag & GitHub Release
+    name: Create Tags & GitHub Releases
     if: >
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.merged == true &&
@@ -32,45 +32,66 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
 
-      - name: Extract Version from pubspec.yaml
-        id: version
+      - name: Fetch Existing Tags
+        run: git fetch --tags origin
+
+      - name: Detect Pending Package Releases
+        id: detect
         run: |
-          RAW_VERSION=$(sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' pubspec.yaml)
-          if [ -z "$RAW_VERSION" ]; then
-            echo "::error::Could not extract version from pubspec.yaml"
+          detect_package() {
+            local prefix="$1"
+            local pubspec="$2"
+            local tag_prefix="$3"
+
+            local raw_version
+            raw_version=$(sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$pubspec")
+            if [ -z "$raw_version" ]; then
+              echo "::error::Could not extract version from $pubspec"
+              exit 1
+            fi
+            local version="${raw_version#v}"
+            local tag="${tag_prefix}${version}"
+            local should_release="true"
+
+            if git rev-parse "$tag" >/dev/null 2>&1; then
+              should_release="false"
+            fi
+
+            echo "${prefix}_version=$version" >> "$GITHUB_OUTPUT"
+            echo "${prefix}_tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "${prefix}_release=$should_release" >> "$GITHUB_OUTPUT"
+            echo "[$prefix] version=$version tag=$tag should_release=$should_release"
+          }
+
+          detect_package "root" "pubspec.yaml" "v"
+          detect_package "ct" "packages/commander_test/pubspec.yaml" "commander_test-v"
+
+      - name: Ensure At Least One Package Has a New Version
+        run: |
+          if [ "${{ steps.detect.outputs.root_release }}" != "true" ] && [ "${{ steps.detect.outputs.ct_release }}" != "true" ]; then
+            echo "::error::Neither flutter_commander (${{ steps.detect.outputs.root_tag }}) nor commander_test (${{ steps.detect.outputs.ct_tag }}) has a new version to release."
             exit 1
           fi
-          VERSION="${RAW_VERSION#v}"
-          TAG="v$VERSION"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-          echo "Extracted version: $VERSION"
-          echo "Target tag: $TAG"
 
-      - name: Verify Tag Does Not Already Exist
+      - name: Extract Release Notes
         run: |
-          git fetch --tags origin
-          TAG="${{ steps.version.outputs.tag }}"
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "::error::Tag $TAG already exists on repository! Version bump in pubspec.yaml on main is required."
-            exit 1
-          fi
+          extract_notes() {
+            local version="$1"
+            local tag="$2"
+            local changelog="$3"
+            local out_file="$4"
+            local title="$5"
 
-      - name: Extract Release Notes from CHANGELOG.md
-        id: changelog
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          TAG="${{ steps.version.outputs.tag }}"
-          python3 -c "
-          import sys, re
+            python3 - "$version" "$changelog" "$out_file" <<'PY'
+          import re, sys
 
-          version = sys.argv[1]
+          version, changelog_path, out_path = sys.argv[1:4]
           pattern = rf'^##\s+\[?v?{re.escape(version)}(?:\]|\s|$)'
           content = []
           recording = False
 
           try:
-              with open('CHANGELOG.md', 'r') as f:
+              with open(changelog_path, 'r', encoding='utf-8') as f:
                   for line in f:
                       if re.match(pattern, line):
                           recording = True
@@ -79,61 +100,76 @@ jobs:
                           break
                       elif recording:
                           content.append(line)
-          except Exception as e:
+          except FileNotFoundError:
               pass
 
           output = ''.join(content).strip()
           if output:
-              with open('RELEASE_NOTES.md', 'w') as out:
+              with open(out_path, 'w', encoding='utf-8') as out:
                   out.write(output + '\n')
-          " "$VERSION"
+          PY
 
-          if [ ! -s RELEASE_NOTES.md ] || [ -z "$(tr -d '[:space:]' < RELEASE_NOTES.md)" ]; then
-            echo "Release $TAG" > RELEASE_NOTES.md
-            if [ -n "${{ github.event.pull_request.number }}" ]; then
-              echo "" >> RELEASE_NOTES.md
-              echo "Merged from PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}" >> RELEASE_NOTES.md
+            if [ ! -s "$out_file" ] || [ -z "$(tr -d '[:space:]' < "$out_file")" ]; then
+              echo "$title $tag" > "$out_file"
+              if [ -n "${{ github.event.pull_request.number }}" ]; then
+                echo "" >> "$out_file"
+                echo "Merged from PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}" >> "$out_file"
+              fi
             fi
+
+            echo "--- $title Release Notes ($out_file) ---"
+            cat "$out_file"
+          }
+
+          if [ "${{ steps.detect.outputs.root_release }}" = "true" ]; then
+            extract_notes "${{ steps.detect.outputs.root_version }}" "${{ steps.detect.outputs.root_tag }}" "CHANGELOG.md" "RELEASE_NOTES_ROOT.md" "flutter_commander"
           fi
 
-          echo "--- Release Notes Preview ---"
-          cat RELEASE_NOTES.md
+          if [ "${{ steps.detect.outputs.ct_release }}" = "true" ]; then
+            extract_notes "${{ steps.detect.outputs.ct_version }}" "${{ steps.detect.outputs.ct_tag }}" "packages/commander_test/CHANGELOG.md" "RELEASE_NOTES_CT.md" "commander_test"
+          fi
 
-      - name: Create and Push Git Tag
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+      - name: Release flutter_commander
+        if: ${{ steps.detect.outputs.root_release == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.version.outputs.tag }}"
+          TAG="${{ steps.detect.outputs.root_tag }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -a "$TAG" -m "Release $TAG"
           git push origin "$TAG"
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes-file RELEASE_NOTES_ROOT.md \
+            --target main
 
-      - name: Create GitHub Release
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+      - name: Release commander_test
+        if: ${{ steps.detect.outputs.ct_release == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.version.outputs.tag }}"
+          TAG="${{ steps.detect.outputs.ct_tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
           gh release create "$TAG" \
             --title "$TAG" \
-            --notes-file RELEASE_NOTES.md \
+            --notes-file RELEASE_NOTES_CT.md \
             --target main
 
       - name: Add Job Summary
         run: |
-          TAG="${{ steps.version.outputs.tag }}"
-          VERSION="${{ steps.version.outputs.version }}"
-          echo "## 🚀 Release Processed: $TAG" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version:** \`$VERSION\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Tag:** \`$TAG\`" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "- **Source Branch:** \`${{ github.event.pull_request.head.ref }}\`" >> $GITHUB_STEP_SUMMARY
-            echo "- **PR:** #${{ github.event.pull_request.number }} (${{ github.event.pull_request.title }})" >> $GITHUB_STEP_SUMMARY
-          fi
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## 🚀 Release Processed" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Package | Version | Tag | Released |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| :--- | :--- | :--- | :---: |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| \`flutter_commander\` | \`${{ steps.detect.outputs.root_version }}\` | \`${{ steps.detect.outputs.root_tag }}\` | ${{ steps.detect.outputs.root_release }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| \`commander_test\` | \`${{ steps.detect.outputs.ct_version }}\` | \`${{ steps.detect.outputs.ct_tag }}\` | ${{ steps.detect.outputs.ct_release }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
           if [ -z "${{ secrets.RELEASE_PAT }}" ]; then
-            echo "> ⚠️ **Aviso sobre automatización pub.dev**: No se detectó el secret \`RELEASE_PAT\`. El tag fue publicado con el \`GITHUB_TOKEN\` predeterminado. Para que GitHub Actions dispare automáticamente el workflow de publicación a **pub.dev** (\`publish.yml\`), configure un Personal Access Token con permiso \`contents: write\` en Repository Secrets como \`RELEASE_PAT\`." >> $GITHUB_STEP_SUMMARY
+            echo "> ⚠️ **Aviso sobre automatización pub.dev**: No se detectó \`RELEASE_PAT\`. Los tags creados con \`GITHUB_TOKEN\` no disparan automáticamente los workflows \`publish*.yml\`." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "✅ Tag publicado con \`RELEASE_PAT\`. El workflow \`publish.yml\` se ejecutará automáticamente." >> $GITHUB_STEP_SUMMARY
+            echo "✅ Tags publicados con \`RELEASE_PAT\`. Los workflows \`publish*.yml\` correspondientes se ejecutarán automáticamente." >> "$GITHUB_STEP_SUMMARY"
           fi
