@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pub.dev/packages/flutter_commander"><img src="https://img.shields.io/badge/pub-v2.0.0-blue.svg" alt="pub package" /></a>
+  <a href="https://pub.dev/packages/flutter_commander"><img src="https://img.shields.io/badge/pub-v2.1.0-blue.svg" alt="pub package" /></a>
   <a href="https://dart.dev"><img src="https://img.shields.io/badge/Dart-3.0+-0175C2.svg" alt="Dart SDK" /></a>
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.10+-02569B.svg" alt="Flutter" /></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
@@ -38,7 +38,9 @@ flutter pub add --dev commander_test
 * 🧼 **Ergonomic UI with `CommanderView` & `CommanderViewMixin`:** Render state, listen to effects, and filter rebuilds in a single clean widget. Use `MultiCommanderScope` with `CommanderProvider` (and `lazy: true`) for clean multi-feature scoping.
 * 🧩 **Composable Mixins:** Add zero-flicker state persistence (`SavedStateMixin<I, S, E>`) and undo/redo time-travel (`UndoRedoMixin<I, S, E>`) via idiomatic Dart 3 mixins.
 * 🧪 **Dedicated Testing Package (`commander_test`):** Production builds ship with zero test dependencies (`test_api`/`matcher` removed). Test orchestrators with `commanderTest` (including `elapse` via `fakeAsync` and `strictEffects: true`), isolate commands with `TestCommandScope`, and stub widgets with `FakeCommander`.
-* 🔭 **Runtime Introspection & AI-Native Tooling:** Inspect `registeredCommands`, `describe()`, `isRunning<T>([key])`, `activeExecutionCount`, `executionStatus`, and debug VM Service Extensions (`ext.flutter_commander.list`, `inspect`, `snapshot`). Ships with [`AGENTS.md`](AGENTS.md) and [`llms.txt`](website/public/llms.txt).
+* 🔍 **Built-In Flutter DevTools Extension:** Ships a native **Commander** tab in DevTools (`extension/devtools/`) with live Commanders, Execution Timeline, `State Diff` / `State JSON` / `Commands` inspector, remote Undo/Redo, and **Copy AI Snapshot**.
+* 🛡️ **Static Analysis Companion (`commander_lint`):** Catch common human and AI mistakes directly in your IDE (`packages/commander_lint` via `custom_lint_builder`).
+* 🔭 **Runtime Introspection & AI-Native Tooling:** Inspect `registeredCommands`, `describe()`, `isRunning<T>([key])`, `activeExecutionCount`, `executionStatus`, and debug VM Service Extensions (`ext.flutter_commander.list`, `inspect`, `snapshot`, `undo`, `redo`). Ships with [`AGENTS.md`](AGENTS.md) and [`llms.txt`](website/public/llms.txt).
 * 🚫 **Zero Code Generation:** 100% pure Dart 3. Instant compilation, crystal-clear stack traces, and maximum developer velocity.
 
 ---

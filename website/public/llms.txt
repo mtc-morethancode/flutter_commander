@@ -1,11 +1,12 @@
-# flutter_commander v2.0.0
+# flutter_commander v2.1.0
 
-> Enterprise MVI + Command Pattern state management for Flutter. Pure Dart 3, zero code generation, strictly typed intents, declarative concurrency, one-shot side effects, runtime introspection, and a dedicated `commander_test` package.
+> Enterprise MVI + Command Pattern state management for Flutter. Pure Dart 3, zero code generation, strictly typed intents, declarative concurrency, one-shot side effects, built-in DevTools extension, `commander_lint`, runtime introspection, and a dedicated `commander_test` package.
 
 ## Packages
 
-- `flutter_commander` (`^2.0.0`): runtime library (`import 'package:flutter_commander/flutter_commander.dart';`)
+- `flutter_commander` (`^2.1.0`): runtime library + built-in DevTools **Commander** tab (`import 'package:flutter_commander/flutter_commander.dart';`)
 - `commander_test` (`dev_dependencies`): testing harness (`import 'package:commander_test/commander_test.dart';`) — keeps `test_api` and `matcher` out of production deps.
+- `commander_lint` (`packages/commander_lint`, `custom_lint_builder`): 5 rules (`avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, `prefer_sleep_in_restart_command`).
 
 ## Canonical API (v2.0.0)
 

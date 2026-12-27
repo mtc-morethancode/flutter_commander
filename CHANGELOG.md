@@ -1,3 +1,26 @@
+## 2.1.0
+
+* **Official Flutter DevTools Extension (`extension/devtools/`)**:
+  * Adds a built-in **Commander** tab in Flutter DevTools (zero extra install required for consumers):
+    * **Live Commanders panel**: live list of active instances with search, active execution counts, and `UndoRedoMixin` status.
+    * **Execution Timeline panel**: real-time event stream (`created`, `disposed`, `state_changed`, `effect_emitted`, `intent_dropped`, `command_restarted`, `command_finished`) with filter chips and Clear control.
+    * **Inspector panel**: `State Diff`, `State JSON`, and `Commands` tabs (policy, `debounce`, `throttle`, `retry`, `running`), remote **Undo / Redo** buttons, and **Copy AI Snapshot** JSON export.
+  * Source lives in `packages/commander_devtools_extension/`; the compiled web bundle is built automatically on release in `.github/workflows/publish.yml` and included via `extension/devtools/.pubignore`.
+* **Static Analysis Companion (`packages/commander_lint`)**:
+  * Adds `commander_lint` (`custom_lint_builder`) with 5 high-signal rules for humans and AI coding agents:
+    * `avoid_dispatch_in_commander_constructor`
+    * `restart_command_missing_cancellation`
+    * `avoid_conditional_select_without_aspect_key`
+    * `avoid_in_place_state_mutation`
+    * `prefer_sleep_in_restart_command`
+* **Enhanced Debug VM Service Extensions & Telemetry**:
+  * Added `commanderDebugId` so `postEvent` payloads include `commanderId` for accurate per-instance filtering.
+  * Added `flutter_commander:created`, `flutter_commander:disposed`, and `flutter_commander:command_finished` (with `durationMs` and `status`) events.
+  * Added `ext.flutter_commander.undo` and `ext.flutter_commander.redo` VM Service Extensions for `UndoRedoMixin` commanders, and enriched `list`/`inspect`/`snapshot` payloads with undo/redo metadata.
+* **CI & Packaging**:
+  * Added `packages/commander_lint` and `packages/commander_devtools_extension` checks (including extension web build verification) to `.github/workflows/ci.yml`.
+  * Updated `.pubignore` / `.gitignore` / `extension/devtools/.pubignore` so compiled DevTools assets ship in `pub.dev` without committing CanvasKit binaries to git history.
+
 ## 2.0.0
 
 Major architectural release introducing strictly typed intent hierarchies, a dedicated `commander_test` dev package, middleware pipelines, runtime introspection, and AI-native developer assets. See [doc/migration_v1_to_v2.md](doc/migration_v1_to_v2.md) for step-by-step upgrade instructions.
