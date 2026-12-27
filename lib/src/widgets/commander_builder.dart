@@ -22,7 +22,7 @@ import 'commander_scope.dart';
 ///   builder: (context, state) => Text('Total: ${state.total}'),
 /// )
 /// ```
-class CommanderBuilder<C extends Commander<S, dynamic>, S, R>
+class CommanderBuilder<C extends Commander<dynamic, S, dynamic>, S, R>
     extends StatefulWidget {
   /// Optional commander instance. If omitted, resolved from the nearest [CommanderScope].
   final C? commander;
@@ -51,7 +51,7 @@ class CommanderBuilder<C extends Commander<S, dynamic>, S, R>
       _CommanderBuilderState<C, S, R>();
 }
 
-class _CommanderBuilderState<C extends Commander<S, dynamic>, S, R>
+class _CommanderBuilderState<C extends Commander<dynamic, S, dynamic>, S, R>
     extends State<CommanderBuilder<C, S, R>> {
   C? _commander;
   late R _currentValue;
@@ -65,21 +65,10 @@ class _CommanderBuilderState<C extends Commander<S, dynamic>, S, R>
   @override
   void didUpdateWidget(CommanderBuilder<C, S, R> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.commander != oldWidget.commander) {
+    if (!identical(widget.commander, oldWidget.commander)) {
       _subscribe();
-    } else if (widget.commander == null) {
-      final current = CommanderScope.of<C>(context, listen: false);
-      if (_commander != current) {
-        _subscribe();
-      } else if (widget.select != oldWidget.select) {
-        if (_commander != null) {
-          _currentValue = _computeValue(_commander!.state);
-        }
-      }
-    } else if (widget.select != oldWidget.select) {
-      if (_commander != null) {
-        _currentValue = _computeValue(_commander!.state);
-      }
+    } else if (widget.select != oldWidget.select && _commander != null) {
+      _currentValue = _computeValue(_commander!.state);
     }
   }
 
@@ -100,7 +89,7 @@ class _CommanderBuilderState<C extends Commander<S, dynamic>, S, R>
   void _subscribe() {
     final commander =
         widget.commander ?? CommanderScope.dependOnCommander<C>(context);
-    if (_commander == commander) return;
+    if (identical(_commander, commander)) return;
 
     final isInitial = _commander == null;
     _commander?.removeListener(_onStateChanged);
@@ -113,9 +102,15 @@ class _CommanderBuilderState<C extends Commander<S, dynamic>, S, R>
   }
 
   R _computeValue(S state) {
-    if (widget.select != null) {
-      return widget.select!(state);
+    final selector = widget.select;
+    if (selector != null) {
+      return selector(state);
     }
+    assert(
+      state is R,
+      'CommanderBuilder<$C, $S, $R> requires a `select` callback when '
+      'target type $R cannot be assigned from state type $S.',
+    );
     return state as R;
   }
 

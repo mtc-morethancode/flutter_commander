@@ -15,7 +15,7 @@ import 'commander_builder.dart';
 ///   builder: (context, count) => Text('Items: $count'),
 /// )
 /// ```
-class CommanderSelector<C extends Commander<S, dynamic>, S, R>
+class CommanderSelector<C extends Commander<dynamic, S, dynamic>, S, R>
     extends StatelessWidget {
   /// Optional commander instance. If omitted, resolved from the nearest [CommanderScope].
   final C? commander;
