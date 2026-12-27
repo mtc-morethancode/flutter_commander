@@ -1,0 +1,57 @@
+name: Publish commander_lint to pub.dev
+
+on:
+  push:
+    tags:
+      - 'commander_lint-v[0-9]+.[0-9]+.[0-9]+*'
+
+jobs:
+  publish:
+    name: Publish commander_lint to pub.dev
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Required for pub.dev OpenID Connect (OIDC) token exchange
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/commander_lint
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Dart SDK (provisions OIDC token for pub.dev)
+        uses: dart-lang/setup-dart@v1
+
+      - name: Check If Already Published on pub.dev
+        id: pubcheck
+        run: |
+          LINT_VERSION=$(sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' pubspec.yaml)
+          ALREADY=$(curl -sf https://pub.dev/api/packages/commander_lint | python3 -c 'import json, sys; target = sys.argv[1]; data = json.load(sys.stdin); print("true" if any(v.get("version") == target for v in data.get("versions", [])) else "false")' "$LINT_VERSION" || echo "false")
+          echo "version=$LINT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "already_published=$ALREADY" >> "$GITHUB_OUTPUT"
+          echo "commander_lint $LINT_VERSION already_published=$ALREADY"
+
+      - name: Install Dependencies
+        if: steps.pubcheck.outputs.already_published != 'true'
+        run: dart pub get
+
+      - name: Verify Code Formatting
+        if: steps.pubcheck.outputs.already_published != 'true'
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Static Analysis
+        if: steps.pubcheck.outputs.already_published != 'true'
+        run: dart analyze --fatal-infos
+
+      - name: Run Test Suite
+        if: steps.pubcheck.outputs.already_published != 'true'
+        run: dart test
+
+      - name: Verify pub.dev Publish Readiness (Dry Run)
+        if: steps.pubcheck.outputs.already_published != 'true'
+        run: dart pub publish --dry-run
+
+      - name: Publish Package to pub.dev
+        if: steps.pubcheck.outputs.already_published != 'true'
+        run: dart pub publish --force
