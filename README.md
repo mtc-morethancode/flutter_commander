@@ -195,6 +195,7 @@ commanderTest<ShopCommander, ShopIntent, ShopState, ShopEffect>(
 | Guide | Description |
 | :--- | :--- |
 | 🏛️ [**Architecture & Core Concepts**](doc/architecture.md) | MVI flow, strictly typed intents, `SimpleCommander`, `CommanderView`, `CommanderViewMixin`, `MultiCommanderScope`, and cross-commander helpers. |
+| 🍳 [**Production Integration Recipes**](doc/recipes.md) | Copy-paste patterns for `go_router`, `dio` cancellation & retries, `get_it`, infinite scroll pagination, and multi-step forms. |
 | ⚡ [**Declarative Concurrency Control**](doc/concurrency.md) | `ExecutionPolicy` (`drop`, `restart`, `queue`, `concurrent`), `concurrencyKey`, `debounce`, `throttle`, `retry` (`RetryPolicy`), `scope.race`, `scope.listen`, and `scope.dispatch`. |
 | 🧪 [**Two-Tier Testing Guide**](doc/testing.md) | `package:commander_test`: `commanderTest` (`elapse`, `strictEffects`), `TestCommandScope` (`dispatchedIntents`), and `FakeCommander`. |
 | 💾 [**State Persistence**](doc/saved_state.md) | Zero-flicker startup, `SavedStateMixin<I, S, E>`, serialized async write queue, and `SavedStateHandle`. |
