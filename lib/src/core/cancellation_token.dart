@@ -55,6 +55,9 @@ class CancellationToken {
 
     for (final token in tokens) {
       if (token.isCancelled) {
+        for (var i = 0; i < detachList.length; i++) {
+          detachList[i]();
+        }
         combined.cancel(token.cancellationReason);
         return combined;
       }

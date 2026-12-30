@@ -61,11 +61,15 @@ class RetryPolicy {
     if (!scaledMicros.isFinite) {
       return maxDelay ?? initialDelay;
     }
-
-    final delayMicros = scaledMicros.round();
-    if (capMicros != null && delayMicros > capMicros) {
+    if (capMicros != null && scaledMicros >= capMicros) {
       return maxDelay!;
     }
-    return Duration(microseconds: delayMicros);
+
+    const maxSafeMicros = 9007199254740991.0; // 2^53 - 1 (safe on VM & JS)
+    if (scaledMicros >= maxSafeMicros) {
+      return const Duration(microseconds: 9007199254740991);
+    }
+
+    return Duration(microseconds: scaledMicros.round());
   }
 }
