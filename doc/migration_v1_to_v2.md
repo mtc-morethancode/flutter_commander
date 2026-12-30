@@ -1,12 +1,12 @@
 # Migrating from `flutter_commander` v1.x to v2 🚀
 
-`flutter_commander` v2 (`^2.1.0`) introduces strictly typed intent hierarchies, extracts testing utilities into a dedicated `commander_test` dev package, removes deprecated aliases, adds middleware, throttling, retries, `SimpleCommander`, `CommanderViewMixin`, `MultiCommanderScope`, runtime introspection, a built-in Flutter DevTools extension, and the `commander_lint` static analysis companion.
+`flutter_commander` v2 (`^2.2.0`) introduces strictly typed intent hierarchies, extracts testing utilities into a dedicated `commander_test` dev package, removes deprecated aliases, adds middleware, throttling, retries, `SimpleCommander`, `CommanderViewMixin`, `MultiCommanderScope`, runtime introspection, a built-in Flutter DevTools extension, and the `commander_lint` static analysis companion.
 
 ---
 
 ## Upgrade Checklist
 
-1. Bump `flutter_commander` to `^2.1.0`, add `commander_test: ^2.0.1` to `dev_dependencies`, and optionally add `custom_lint` + `commander_lint`.
+1. Bump `flutter_commander` to `^2.2.0`, add `commander_test: ^2.1.0` to `dev_dependencies`, and optionally add `custom_lint` + `commander_lint`.
 2. Switch test imports from `package:flutter_commander/testing.dart` to `package:commander_test/commander_test.dart`.
 3. Add a `sealed` intent base class `I extends CommandIntent` to each `Commander`, `SavedStateMixin`, `UndoRedoMixin`, `CommanderView`, and `CommanderViewMixin`.
 4. Replace removed aliases (`ExecutionPolicy.DROP`, `withCancellation`, `expect:`).
@@ -21,13 +21,13 @@ Update `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_commander: ^2.1.0
+  flutter_commander: ^2.2.0
 
 dev_dependencies:
-  commander_test: ^2.0.1
+  commander_test: ^2.1.0
   # Optional: static analysis lint rules for humans & AI coding agents
   custom_lint: ^0.8.1
-  commander_lint: ^2.1.1
+  commander_lint: ^2.2.0
 ```
 
 Replace imports in `test/`:
@@ -155,4 +155,4 @@ Take advantage of `elapse` (`fakeAsync`) for debounced/throttled/retried command
 * Check **`listenTo(other, ...)`** and **`listenEffects(other, ...)`** to replace manual cross-commander stream subscriptions.
 * Review **`Commander.includeStateDetailsInTracing`** if you relied on state `.toString()` values in profile-mode Timeline traces (it now defaults to `kDebugMode` for zero profile overhead).
 * Open the built-in **Flutter DevTools Extension** (**Commander** tab, bundled in `v2.1.0+`) for Live Commanders, Execution Timeline, `State Diff` / `State JSON` / `Commands` inspection, remote Undo/Redo, and **Copy AI Snapshot**.
-* Enable **[`commander_lint`](lint.md)** (`custom_lint: ^0.8.1` + `commander_lint: ^2.1.1`) to enforce concurrency, lifecycle, rebuild, and immutability rules in your IDE and CI (`dart run custom_lint`).
+* Enable **[`commander_lint`](lint.md)** (`custom_lint: ^0.8.1` + `commander_lint: ^2.2.0`) to enforce concurrency, lifecycle, rebuild, and immutability rules in your IDE and CI (`dart run custom_lint`).

@@ -1,6 +1,6 @@
 ---
 title: Overview & Quickstart
-description: Get started with flutter_commander v2.1 in 3 minutes.
+description: Get started with flutter_commander v2.2 in 3 minutes.
 ---
 
 ## Installation
@@ -19,13 +19,13 @@ Or manually in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_commander: ^2.1.0
+  flutter_commander: ^2.2.0
 
 dev_dependencies:
-  commander_test: ^2.0.1
+  commander_test: ^2.1.0
   # Optional: static analysis lint rules
   custom_lint: ^0.8.1
-  commander_lint: ^2.1.1
+  commander_lint: ^2.2.0
 ```
 
 ---

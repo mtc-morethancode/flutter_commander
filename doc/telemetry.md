@@ -126,7 +126,7 @@ Inspect any live commander instance at runtime:
 ```dart
 final commands = commander.registeredCommands;
 final summary = commander.describe();
-final isCheckingOut = commander.isRunning<CheckoutCommand>();
+final isCheckingOut = commander.isRunning<CheckoutIntent>();
 final runningCount = commander.activeExecutionCount;
 final status = commander.executionStatus;
 ```

@@ -145,7 +145,7 @@ class AddToCartCommand extends Command<AddToCartIntent, CartState, CartEffect> {
   }
 }
 
-final isAdding = commander.isRunning<AddToCartCommand>('macbook-pro');
+final isAdding = commander.isRunning<AddToCartIntent>('macbook-pro');
 final activeCount = commander.activeExecutionCount;
 final status = commander.executionStatus;
 ```

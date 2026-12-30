@@ -1,3 +1,37 @@
+## 2.2.0
+
+### Core & Concurrency Hardening
+
+* **FakeAsync-Compatible `throttle` + Leak Fix**: Replaced `DateTime.now()` throttle tracking with auto-evicting `Timer` entries so throttled commands work deterministically under `fakeAsync` / `commanderTest(elapse: ...)` and no longer retain unbounded `_ExecutionKey` entries on long-lived commanders using `concurrencyKey`.
+* **Fixed `scope.listen` Token Retention Leak**: Retained `CancellationToken` entries for active `scope.listen` streams are now released automatically when finite streams finish normally (`onDone`) or end on `cancelOnError: true`, preventing memory retention until disposal.
+* **Fixed `CancellationToken.combine` Early-Exit Leak**: Detaches already-registered parent listeners if a subsequent input token is already cancelled.
+* **Eager Cancellation for `debounce` + `ExecutionPolicy.restart`**: When a new intent arrives while a previous execution is already in flight under `debounce` + `ExecutionPolicy.restart`, the stale in-flight execution is now cancelled immediately rather than waiting for the new debounce window to expire.
+* **Polymorphic `isRunning<T>()`**: `commander.isRunning<FeatureIntent>()` now matches active concrete subtype intents (such as `CheckoutIntent extends FeatureIntent`), not only exact runtime types.
+* **Safe `RetryPolicy.delayForAttempt` Cap**: Applies `maxDelay` capping before integer rounding to avoid overflow / `UnsupportedError` on high attempt counts.
+* **Wired `Commander.debugLogUnhandledErrors`**: Unhandled command errors using default `Commander.onError` now respect `Commander.debugLogUnhandledErrors` in debug mode.
+* **Zero-Allocation Synchronous `ExecutionPolicy.restart`**: `_runRestart` now returns `FutureOr<void>` so synchronous restart commands complete without allocating a `Future`.
+
+### Widgets, Persistence & Undo/Redo
+
+* **Fixed `CommanderBuilder.buildWhen` Integrity**: Suppressed updates (`buildWhen == false`) no longer overwrite `_currentValue` (including across parent rebuilds with inline `select` closures), matching `CommanderView` and `CommanderViewMixin`.
+* **Fixed `CommanderScope(lazy: true)` First-Update Rebuilds**: The first state update after lazy commander creation no longer forces spurious rebuilds on unaffected `context.select` / `selectState` dependents.
+* **Dynamic `listenOnlyWhenActive` / `bufferWhileInactive` Route Sync**: `CommanderListener`, `CommanderView`, and `CommanderViewMixin` now refresh their cached `ModalRoute` whenever `listenOnlyWhenActive` or `bufferWhileInactive` toggles dynamically in `didUpdateWidget`.
+* **Serialized `SavedStateHandle.clear()`**: Queues `store.delete(key)` through `_writeQueue` so rapid `set(...)` followed by `clear()` cannot race and resurrect deleted state on async stores.
+* **Hardened `SavedStateMixin` Edge Cases**: Avoids double-reading a failing synchronous store in `onInit()` and flushes dirty in-flight mutations if disposed before an async initial read finishes.
+* **Fixed `UndoRedoMixin` Notification on Equal Target State**: Always notifies listeners on `undo()` / `redo()` when `canUndo` / `canRedo` changes, even if `shouldRecordState` skipped intermediate transitions and landed on an equal state.
+* **Internal `_safeSetState` Deduplication**: Extracted shared `scheduleSafeSetState` helper across `CommanderScope`, `CommanderBuilder`, `CommanderView`, and `CommanderViewMixin`.
+
+### DevTools Extension & Telemetry
+
+* **Live `flutter_commander:command_started` Event**: Emits `command_started` in debug/profile timeline mode so the bundled Flutter DevTools **Commander** extension updates `Running` badges live while long-running commands are in flight (including for non-selected commanders).
+* **DevTools Extension v2.2.0**: Memoized `currentStateDiff` LCS computation, added defensive `EventStreams.kExtension` subscription, and updated bundled assets in `extension/devtools/`.
+
+### Companion Packages & Documentation
+
+* **`commander_test` `2.1.0`**: Aligned `TestCommandScope.forEach` / `updateState` / `listen` parity with production and added `FakeCommander.setRunning<T>()`, `clearRunning()`, `dispatchedSystemIntents`, and `handleSystem<T>()`.
+* **`commander_lint` `2.2.0`**: Fixed false positives/negatives across existing rules, added inline `on<I>(..., policy: ExecutionPolicy.restart)` support, IDE Quick Fixes, and 2 new rules (`avoid_commander_creation_in_build`, `avoid_watch_or_select_in_callback`).
+* **Documentation & AI Assets**: Fixed `isRunning<...Intent>()` type parameter examples across `AGENTS.md`, `doc/`, and `website/`.
+
 ## 2.1.0
 
 * **Official Flutter DevTools Extension (`extension/devtools/`)**:

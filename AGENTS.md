@@ -1,6 +1,6 @@
-# AGENTS.md — `flutter_commander` v2.1 Engineering Guide
+# AGENTS.md — `flutter_commander` v2.2 Engineering Guide
 
-This guide defines the canonical architecture, API patterns, testing loop, and anti-patterns for AI coding agents working with `flutter_commander` v2.1.
+This guide defines the canonical architecture, API patterns, testing loop, and anti-patterns for AI coding agents working with `flutter_commander` v2.2.
 
 ## 1. Core Architectural Rules
 
@@ -10,7 +10,7 @@ This guide defines the canonical architecture, API patterns, testing loop, and a
 * **Small, Atomic Commands**: Prefer one `Command<MyIntent, S, E>` class per business use case (with explicit `policy`, `debounce`, `throttle`, `retry`, `concurrencyKey`). Reserve inline `on<I>((scope, intent) => ...)` for trivial synchronous UI mutations.
 * **Zero Code Generation**: Pure Dart 3 only. Do not add `build_runner` or generated files for Commander.
 
-## 2. Canonical v2.1 API
+## 2. Canonical v2.2 API
 
 | Concern | Canonical API |
 | :--- | :--- |
@@ -66,14 +66,14 @@ Follow this Red-Green-Refactor loop for every feature:
 When diagnosing failures or unexpected runtime behavior:
 
 * **Static inspection**: Call `commander.registeredCommands` or `commander.describe()` to verify every intent has a registered handler, expected `ExecutionPolicy`, debounce/throttle, and retry configuration.
-* **Execution checks**: Check `commander.isRunning<MyCommand>([key])`, `commander.activeExecutionCount`, and `commander.executionStatus` for stuck `drop` locks or overlapping `concurrent` runs.
+* **Execution checks**: Check `commander.isRunning<MyIntent>([key])` (supports both concrete and `sealed` base intent types), `commander.activeExecutionCount`, and `commander.executionStatus` for stuck `drop` locks or overlapping `concurrent` runs.
 * **Debug VM Service Extensions** (available in debug builds and surfaced in the built-in DevTools **Commander** tab with **Copy AI Snapshot**):
   * `ext.flutter_commander.list` — list all live `Commander` instances.
   * `ext.flutter_commander.inspect` — inspect registered commands, policies, execution status, and undo/redo state for a commander.
   * `ext.flutter_commander.snapshot` — fetch the current state snapshot and metadata.
   * `ext.flutter_commander.undo` / `ext.flutter_commander.redo` — trigger remote undo/redo for `UndoRedoMixin` commanders.
-* **DevTools Timeline & Events**: Look for `Command: <CommandType>`, `Commander: StateUpdate (<CommanderType>)`, `Commander: EmitEffect (<CommanderType>)`, and `postEvent` notifications (`flutter_commander:created`, `flutter_commander:disposed`, `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`, `flutter_commander:command_finished`).
-* **Static Analysis (`commander_lint`)**: When enabled via `custom_lint`, enforce `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, and `prefer_sleep_in_restart_command`.
+* **DevTools Timeline & Events**: Look for `Command: <CommandType>`, `Commander: StateUpdate (<CommanderType>)`, `Commander: EmitEffect (<CommanderType>)`, and `postEvent` notifications (`flutter_commander:created`, `flutter_commander:disposed`, `flutter_commander:command_started`, `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`, `flutter_commander:command_finished`).
+* **Static Analysis (`commander_lint`)**: When enabled via `custom_lint`, enforce all 7 rules: `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, `prefer_sleep_in_restart_command`, `avoid_commander_creation_in_build`, and `avoid_watch_or_select_in_callback`.
 * **Common Root Causes**:
   * Missing `expectEffects` under `strictEffects: true` → command emitted an unexpected effect or state order changed.
   * Dropped tap not firing → previous command still holds a `drop` execution slot (inspect `isRunning<T>([key])`).

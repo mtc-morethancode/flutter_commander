@@ -1,6 +1,6 @@
 # Two-Tier Testing Guide (`commander_test`) 🧪
 
-In `flutter_commander` v2 (`v2.1` + `commander_test ^2.0.1`), all testing utilities live in a dedicated **`commander_test`** package so `test_api` and `matcher` are never pulled into production builds.
+In `flutter_commander` v2 (`v2.2` + `commander_test ^2.1.0`), all testing utilities live in a dedicated **`commander_test`** package so `test_api` and `matcher` are never pulled into production builds.
 
 ```bash
 flutter pub add --dev commander_test
