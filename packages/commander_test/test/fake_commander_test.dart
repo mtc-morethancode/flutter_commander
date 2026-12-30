@@ -96,5 +96,58 @@ void main() {
       await sub.cancel();
       commander.dispose();
     });
+
+    test(
+        'setRunning stubs isRunning, activeExecutionCount, and executionStatus',
+        () {
+      final FakeCommander<_FakeIntent, int, String> commander =
+          FakeCommander<_FakeIntent, int, String>(0);
+
+      var notifications = 0;
+      commander.executionStatus.addListener(() => notifications++);
+
+      expect(commander.isRunning<_SaveIntent>(), isFalse);
+      expect(commander.activeExecutionCount, 0);
+
+      commander.setRunning<_SaveIntent>(true, concurrencyKey: 'item-1');
+      expect(commander.isRunning<_SaveIntent>(), isTrue);
+      expect(commander.isRunning<_SaveIntent>('item-1'), isTrue);
+      expect(commander.isRunning<_SaveIntent>('item-2'), isFalse);
+      expect(commander.isRunning<CommandIntent>(), isTrue);
+      expect(commander.activeExecutionCount, 1);
+      expect(notifications, 1);
+
+      commander.setRunning<_SaveIntent>(false, concurrencyKey: 'item-1');
+      expect(commander.isRunning<_SaveIntent>(), isFalse);
+      expect(commander.activeExecutionCount, 0);
+      expect(notifications, 2);
+
+      commander.setRunning<_LoadIntent>(true);
+      commander.clearRunning();
+      expect(commander.activeExecutionCount, 0);
+      expect(notifications, 4);
+
+      commander.dispose();
+    });
+
+    test('records dispatchedSystemIntents and runs handleSystem stub',
+        () async {
+      final FakeCommander<_FakeIntent, int, String> commander =
+          FakeCommander<_FakeIntent, int, String>(0);
+
+      commander.handleSystem<UndoIntent>((_) {
+        commander.emitState(-1);
+      });
+
+      await commander.dispatchSystem(const UndoIntent());
+
+      expect(commander.dispatchedSystemIntents, <Matcher>[isA<UndoIntent>()]);
+      expect(commander.state, -1);
+
+      commander.clearDispatchedSystemIntents();
+      expect(commander.dispatchedSystemIntents, isEmpty);
+
+      commander.dispose();
+    });
   });
 }

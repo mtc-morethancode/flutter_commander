@@ -208,6 +208,89 @@ void main() {
       expect(received, <int>[1, 2, 3]);
     });
 
+    test('forEach completes cleanly on cancel (matching production parity)',
+        () async {
+      final StreamController<int> controller = StreamController<int>();
+      final TestCommandScope<int, String> scope =
+          TestCommandScope<int, String>(0);
+      final List<int> received = <int>[];
+
+      final Future<void> done = scope.forEach<int>(
+        controller.stream,
+        onData: received.add,
+      );
+
+      controller.add(1);
+      await Future<void>.delayed(Duration.zero);
+      scope.cancel();
+
+      await expectLater(done, completes);
+      expect(received, <int>[1]);
+      await controller.close();
+    });
+
+    test(
+        'forEach completes cleanly when onError handles error with cancelOnError',
+        () async {
+      final StreamController<int> controller = StreamController<int>();
+      final TestCommandScope<int, String> scope =
+          TestCommandScope<int, String>(0);
+      final List<Object> caught = <Object>[];
+
+      final Future<void> done = scope.forEach<int>(
+        controller.stream,
+        onData: (_) {},
+        onError: (Object error) => caught.add(error),
+        cancelOnError: true,
+      );
+
+      controller.addError(StateError('boom'));
+      await expectLater(done, completes);
+      expect(caught, hasLength(1));
+      await controller.close();
+    });
+
+    test('updateState deduplicates equal states matching Commander behavior',
+        () {
+      final TestCommandScope<int, String> scope =
+          TestCommandScope<int, String>(5);
+
+      scope
+        ..updateState((int s) => s)
+        ..updateState((int s) => 5)
+        ..updateState((int s) => 6)
+        ..updateState((int s) => 6);
+
+      expect(scope.states, <int>[6]);
+      expect(scope.history, <int>[5, 6]);
+    });
+
+    test('listen suppresses onError after cancel and detaches on cancelOnError',
+        () async {
+      final StreamController<int> controller =
+          StreamController<int>.broadcast();
+      final TestCommandScope<int, String> scope =
+          TestCommandScope<int, String>(0);
+      final List<Object> errors = <Object>[];
+
+      scope.listen<int>(
+        controller.stream,
+        onError: (Object e) => errors.add(e),
+        cancelOnError: true,
+      );
+
+      controller.addError(StateError('first'));
+      await Future<void>.delayed(Duration.zero);
+      expect(errors, hasLength(1));
+
+      scope.cancel();
+      controller.addError(StateError('after-cancel'));
+      await Future<void>.delayed(Duration.zero);
+      expect(errors, hasLength(1));
+
+      await controller.close();
+    });
+
     test('attach invokes callback on cancel unless detached', () {
       final TestCommandScope<int, String> scope =
           TestCommandScope<int, String>(0);
