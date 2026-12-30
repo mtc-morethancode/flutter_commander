@@ -1,6 +1,6 @@
 name: commander_devtools_extension
-description: Official Flutter DevTools extension for flutter_commander v2.1.0.
-version: 2.1.0
+description: Official Flutter DevTools extension for flutter_commander v2.2.0.
+version: 2.2.0
 publish_to: none
 
 environment:

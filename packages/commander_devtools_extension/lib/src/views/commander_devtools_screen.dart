@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import '../controller/commander_devtools_controller.dart';
 import '../models/devtools_models.dart';
 
-/// Responsive 3-panel DevTools screen for inspecting `flutter_commander` v2.1.0.
+/// Responsive 3-panel DevTools screen for inspecting `flutter_commander` v2.2.0.
 class CommanderDevToolsScreen extends StatefulWidget {
   const CommanderDevToolsScreen({
     super.key,
@@ -232,7 +232,7 @@ class _Toolbar extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 _Pill(
-                  label: 'v2.1.0',
+                  label: 'v2.2.0',
                   backgroundColor: colorScheme.primaryContainer,
                   foregroundColor: colorScheme.onPrimaryContainer,
                 ),
@@ -372,7 +372,7 @@ class _DisconnectedState extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Run a Flutter app using flutter_commander v2.1.0 in debug mode.',
+              'Run a Flutter app using flutter_commander v2.2.0 in debug mode.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -407,10 +407,13 @@ class _CommandersPanel extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
           child: Row(
             children: <Widget>[
-              Text(
-                'Live Commanders',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  'Live Commanders',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 6),
@@ -1195,6 +1198,10 @@ class _Pill extends StatelessWidget {
     TimelineEventKind.intentDropped => (
         icon: Icons.block,
         color: Colors.orange.shade800,
+      ),
+    TimelineEventKind.commandStarted => (
+        icon: Icons.play_circle_outline,
+        color: Colors.cyan.shade700,
       ),
     TimelineEventKind.commandRestarted => (
         icon: Icons.restart_alt,

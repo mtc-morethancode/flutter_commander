@@ -72,6 +72,11 @@ class CommanderDevToolsController extends ChangeNotifier {
   String _searchQuery = '';
   String? _lastOldState;
   String? _lastNewState;
+  List<StateDiffLine>? _cachedDiff;
+  TimelineEventEntry? _cachedDiffEvent;
+  String? _cachedDiffOld;
+  String? _cachedDiffNew;
+  String? _cachedDiffFallbackState;
 
   /// Whether a VM service connection is currently available.
   bool get isConnected => _client.connectedState.value;
@@ -137,17 +142,32 @@ class CommanderDevToolsController extends ChangeNotifier {
   /// Computes the state diff for the currently selected event or latest transition.
   List<StateDiffLine> get currentStateDiff {
     final event = _selectedEvent;
+    final fallbackState = _selectedDetails?.state;
+    if (_cachedDiff != null &&
+        identical(_cachedDiffEvent, event) &&
+        _cachedDiffOld == _lastOldState &&
+        _cachedDiffNew == _lastNewState &&
+        _cachedDiffFallbackState == fallbackState) {
+      return _cachedDiff!;
+    }
+
+    final List<StateDiffLine> computed;
     if (event != null && event.kind == TimelineEventKind.stateChanged) {
-      return computeStateDiff(event.oldState, event.newState);
+      computed = computeStateDiff(event.oldState, event.newState);
+    } else if (_lastOldState != null || _lastNewState != null) {
+      computed = computeStateDiff(_lastOldState, _lastNewState);
+    } else if (fallbackState != null && fallbackState.isNotEmpty) {
+      computed = computeStateDiff(null, fallbackState);
+    } else {
+      computed = const <StateDiffLine>[];
     }
-    if (_lastOldState != null || _lastNewState != null) {
-      return computeStateDiff(_lastOldState, _lastNewState);
-    }
-    final state = _selectedDetails?.state;
-    if (state != null && state.isNotEmpty) {
-      return computeStateDiff(null, state);
-    }
-    return const <StateDiffLine>[];
+
+    _cachedDiff = computed;
+    _cachedDiffEvent = event;
+    _cachedDiffOld = _lastOldState;
+    _cachedDiffNew = _lastNewState;
+    _cachedDiffFallbackState = fallbackState;
+    return computed;
   }
 
   /// Label explaining which transition [currentStateDiff] represents.
@@ -207,7 +227,16 @@ class CommanderDevToolsController extends ChangeNotifier {
           _lastNewState = entry.newState;
           _scheduleInspectSelected();
         }
+      case TimelineEventKind.commandStarted:
+        _adjustCommanderActiveExecutions(entry, 1);
+        if (matchesSelected) {
+          _scheduleInspectSelected();
+        }
       case TimelineEventKind.commandFinished:
+        _adjustCommanderActiveExecutions(entry, -1);
+        if (matchesSelected) {
+          _scheduleInspectSelected();
+        }
       case TimelineEventKind.intentDropped:
       case TimelineEventKind.commandRestarted:
       case TimelineEventKind.effectEmitted:
@@ -341,6 +370,32 @@ class CommanderDevToolsController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  void _adjustCommanderActiveExecutions(TimelineEventEntry entry, int delta) {
+    final index = entry.commanderId != null
+        ? _commanders.indexWhere((c) => c.id == entry.commanderId)
+        : (entry.commander != null
+            ? _commanders.indexWhere((c) => c.type == entry.commander)
+            : -1);
+    if (index == -1) return;
+    final current = _commanders[index];
+    final nextActive = current.activeExecutions + delta;
+    final clampedActive = nextActive < 0 ? 0 : nextActive;
+    if (clampedActive == current.activeExecutions) return;
+    final updated = List<LiveCommanderSummary>.from(_commanders);
+    updated[index] = LiveCommanderSummary(
+      id: current.id,
+      type: current.type,
+      activeExecutions: clampedActive,
+      commandCount: current.commandCount,
+      hasUndoRedo: current.hasUndoRedo,
+      canUndo: current.canUndo,
+      canRedo: current.canRedo,
+      undoCount: current.undoCount,
+      redoCount: current.redoCount,
+    );
+    _commanders = updated;
   }
 
   void _syncSummaryFromDetails(CommanderDetails details) {

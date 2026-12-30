@@ -26,13 +26,14 @@ enum TimelineEventFilter {
   final String label;
 }
 
-/// Normalized event categories emitted by `flutter_commander` v2.1.0.
+/// Normalized event categories emitted by `flutter_commander` v2.2.0.
 enum TimelineEventKind {
   created,
   disposed,
   stateChanged,
   effectEmitted,
   intentDropped,
+  commandStarted,
   commandRestarted,
   commandFinished,
   unknown,
@@ -333,6 +334,7 @@ class TimelineEventEntry {
       'flutter_commander:state_changed' => TimelineEventKind.stateChanged,
       'flutter_commander:effect_emitted' => TimelineEventKind.effectEmitted,
       'flutter_commander:intent_dropped' => TimelineEventKind.intentDropped,
+      'flutter_commander:command_started' => TimelineEventKind.commandStarted,
       'flutter_commander:command_restarted' =>
         TimelineEventKind.commandRestarted,
       'flutter_commander:command_finished' => TimelineEventKind.commandFinished,
@@ -367,6 +369,7 @@ class TimelineEventEntry {
       TimelineEventKind.stateChanged => 'State Changed',
       TimelineEventKind.effectEmitted => 'Effect Emitted',
       TimelineEventKind.intentDropped => 'Dropped',
+      TimelineEventKind.commandStarted => 'Started',
       TimelineEventKind.commandRestarted => 'Restarted',
       TimelineEventKind.commandFinished => switch (status) {
           'error' => 'Error',
@@ -665,7 +668,7 @@ String buildAiSnapshotJson({
 
   final payload = <String, Object?>{
     'tool': 'flutter_commander_devtools',
-    'version': '2.1.0',
+    'version': '2.2.0',
     'generatedAt': (generatedAt ?? DateTime.now()).toIso8601String(),
     'liveCommanderCount': commanders.length,
     'totalActiveExecutions': commanders.fold<int>(

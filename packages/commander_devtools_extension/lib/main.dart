@@ -95,6 +95,12 @@ class _VmServiceCommanderClient implements CommanderServiceClient {
     if (service == null || identical(service, _attachedService)) return;
     _attachedService = service;
     unawaited(_vmEventSubscription?.cancel());
+    unawaited(
+      service
+          .streamListen(EventStreams.kExtension)
+          .then<void>((_) {})
+          .catchError((Object _) {}),
+    );
     _vmEventSubscription = service.onExtensionEvent.listen((Event event) {
       final kind = event.extensionKind;
       if (kind == null || !kind.startsWith('flutter_commander:')) return;

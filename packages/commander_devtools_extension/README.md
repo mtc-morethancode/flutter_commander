@@ -1,6 +1,6 @@
 # `commander_devtools_extension`
 
-Official Flutter DevTools extension for [`flutter_commander`](../../) v2.1.0.
+Official Flutter DevTools extension for [`flutter_commander`](../../) v2.2.0.
 
 ## Features
 
