@@ -60,15 +60,21 @@ class SavedStateHandle {
     return removed;
   }
 
-  /// Clears all keys in this handle and deletes the stored entry from [store].
+  /// Clears all keys in this handle and deletes the stored entry from [store]
+  /// through the serialized write queue.
   void clear() {
     _data.clear();
-    try {
-      final result = store.delete(key);
-      if (result is Future) {
-        unawaited(result.catchError((_) {}));
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        final result = store.delete(key);
+        if (result is Future) {
+          await result;
+        }
+      } catch (e) {
+        debugPrint(
+            '[flutter_commander] [SavedStateHandle] delete error on $key: $e');
       }
-    } catch (_) {}
+    });
   }
 
   /// Restores state synchronously if [store] provides data synchronously.

@@ -159,6 +159,11 @@ mixin UndoRedoMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
       _isUndoingOrRedoing = false;
     }
 
+    if (identical(previousCurrent, targetState) ||
+        previousCurrent == targetState) {
+      notifyListeners();
+    }
+
     onUndo(targetState, previousCurrent);
   }
 
@@ -183,6 +188,11 @@ mixin UndoRedoMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
       _lastRecordedState = targetState;
     } finally {
       _isUndoingOrRedoing = false;
+    }
+
+    if (identical(previousCurrent, targetState) ||
+        previousCurrent == targetState) {
+      notifyListeners();
     }
 
     onRedo(targetState, previousCurrent);

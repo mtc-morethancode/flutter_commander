@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commander/commander.dart';
 import '../core/intent.dart';
 import 'commander_scope.dart';
 import 'effect_subscription_manager.dart';
+import 'safe_set_state.dart';
 
 /// Adds full [CommanderView] ergonomics to a standard [State] subclass.
 ///
@@ -49,6 +49,8 @@ mixin CommanderViewMixin<W extends StatefulWidget, C extends Commander<I, S, E>,
   bool _hasDisplayedState = false;
   bool _usingExplicitCommander = false;
   bool _initialIntentDispatched = false;
+  bool _lastListenOnlyWhenActive = true;
+  bool _lastBufferWhileInactive = false;
 
   /// Optional explicit commander instance.
   ///
@@ -123,6 +125,8 @@ mixin CommanderViewMixin<W extends StatefulWidget, C extends Commander<I, S, E>,
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _lastListenOnlyWhenActive = listenOnlyWhenActive;
+    _lastBufferWhileInactive = bufferWhileInactive;
     _manager.updateRoute(context);
     _subscribeCommander();
   }
@@ -133,6 +137,12 @@ mixin CommanderViewMixin<W extends StatefulWidget, C extends Commander<I, S, E>,
     if (!bufferWhileInactive) {
       _effectManager?.clearBuffer();
     }
+    if (listenOnlyWhenActive != _lastListenOnlyWhenActive ||
+        bufferWhileInactive != _lastBufferWhileInactive) {
+      _lastListenOnlyWhenActive = listenOnlyWhenActive;
+      _lastBufferWhileInactive = bufferWhileInactive;
+      _manager.updateRoute(context);
+    }
     final explicit = explicitCommander;
     final nowUsingExplicit = explicit != null;
     if (_usingExplicitCommander != nowUsingExplicit ||
@@ -141,19 +151,11 @@ mixin CommanderViewMixin<W extends StatefulWidget, C extends Commander<I, S, E>,
     }
   }
 
-  void _safeSetState(VoidCallback fn) {
-    if (!mounted) return;
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(fn);
-        }
-      });
-    } else {
-      setState(fn);
-    }
-  }
+  void _safeSetState(VoidCallback fn) => scheduleSafeSetState(
+        isMounted: () => mounted,
+        setState: setState,
+        fn: fn,
+      );
 
   void _subscribeCommander() {
     final explicit = explicitCommander;

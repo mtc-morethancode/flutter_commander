@@ -1,8 +1,8 @@
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commander/commander.dart';
 import 'commander_scope.dart';
+import 'safe_set_state.dart';
 
 /// Rebuilds widget subtrees reactively based on a [Commander]'s state.
 ///
@@ -68,23 +68,18 @@ class _CommanderBuilderState<C extends Commander<dynamic, S, dynamic>, S, R>
     if (!identical(widget.commander, oldWidget.commander)) {
       _subscribe();
     } else if (widget.select != oldWidget.select && _commander != null) {
-      _currentValue = _computeValue(_commander!.state);
+      final next = _computeValue(_commander!.state);
+      if (widget.buildWhen == null || widget.buildWhen!(_currentValue, next)) {
+        _currentValue = next;
+      }
     }
   }
 
-  void _safeSetState(VoidCallback fn) {
-    if (!mounted) return;
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(fn);
-        }
-      });
-    } else {
-      setState(fn);
-    }
-  }
+  void _safeSetState(VoidCallback fn) => scheduleSafeSetState(
+        isMounted: () => mounted,
+        setState: setState,
+        fn: fn,
+      );
 
   void _subscribe() {
     final commander =
@@ -123,10 +118,11 @@ class _CommanderBuilderState<C extends Commander<dynamic, S, dynamic>, S, R>
         ? widget.buildWhen!(_currentValue, newValue)
         : !identical(_currentValue, newValue) && _currentValue != newValue;
 
-    _currentValue = newValue;
-
-    if (shouldRebuild && mounted) {
-      _safeSetState(() {});
+    if (shouldRebuild) {
+      _currentValue = newValue;
+      if (mounted) {
+        _safeSetState(() {});
+      }
     }
   }
 
