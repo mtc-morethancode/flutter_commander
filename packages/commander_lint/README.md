@@ -1,6 +1,6 @@
 # commander_lint
 
-Official static analysis lint rules for [`flutter_commander`](https://github.com/mtc-morethancode/flutter_commander), designed to catch common concurrency, lifecycle, rebuild, and immutability mistakes for both humans and AI coding agents.
+Official static analysis lint rules and IDE quick fixes for [`flutter_commander`](https://github.com/mtc-morethancode/flutter_commander), designed to catch common concurrency, lifecycle, rebuild, callback, and immutability mistakes for both humans and AI coding agents.
 
 ## Installation
 
@@ -15,7 +15,7 @@ Or add them directly to `pubspec.yaml`:
 ```yaml
 dev_dependencies:
   custom_lint: ^0.8.1
-  commander_lint: ^2.1.1
+  commander_lint: ^2.2.0
 ```
 
 Enable the `custom_lint` analyzer plugin in `analysis_options.yaml`:
@@ -34,19 +34,21 @@ dart run custom_lint
 
 ## Rules
 
-| Rule | Severity | Summary |
-| :--- | :--- | :--- |
-| `avoid_dispatch_in_commander_constructor` | WARNING | Avoid `dispatch()` / `dispatchSystem()` in a `Commander` constructor; move to `onInit()`. |
-| `restart_command_missing_cancellation` | WARNING | Async `ExecutionPolicy.restart` commands should reference a `CommandScope` cancellation helper. |
-| `avoid_conditional_select_without_aspect_key` | WARNING | Pass an explicit `aspectKey:` when calling `select()` / `selectState()` inside conditionals or loops. |
-| `avoid_in_place_state_mutation` | WARNING | Avoid mutating state collections in place and returning the same instance in `updateState()`. |
-| `prefer_sleep_in_restart_command` | INFO | Prefer `scope.sleep(...)` over `Future.delayed(...)` in `ExecutionPolicy.restart` commands. |
+| Rule | Severity | Quick Fix | Summary |
+| :--- | :--- | :--- | :--- |
+| `avoid_dispatch_in_commander_constructor` | WARNING | — | Avoid `dispatch()` / `dispatchSystem()` on `this` in a `Commander` constructor; move to `onInit()`. |
+| `restart_command_missing_cancellation` | WARNING | — | Async `ExecutionPolicy.restart` commands (class & inline `on<I>`) should reference a `scope` cancellation helper. |
+| `avoid_conditional_select_without_aspect_key` | WARNING | — | Pass an explicit `aspectKey:` when calling `select()` / `selectState()` inside conditionals or loops. |
+| `avoid_in_place_state_mutation` | WARNING | — | Avoid mutating state or its nested collections/fields in place inside `CommandScope.updateState()`. |
+| `prefer_sleep_in_restart_command` | INFO | Yes | Prefer `scope.sleep(...)` over `Future.delayed(...)` in `ExecutionPolicy.restart` commands and inline `on<I>` handlers. |
+| `avoid_commander_creation_in_build` | WARNING | — | Avoid instantiating a `Commander` directly inside `build()` outside `create:` callbacks. |
+| `avoid_watch_or_select_in_callback` | WARNING | Yes | Avoid `watch()`, `select()`, `selectState()`, or listening `CommanderScope.of()` inside UI event callbacks. |
 
 ---
 
 ### `avoid_dispatch_in_commander_constructor`
 
-Calling `dispatch()` or `dispatchSystem()` synchronously inside a `Commander` constructor runs before subclass `late final` fields and listeners are ready.
+Calling `dispatch()` or `dispatchSystem()` synchronously on `this` (including `this..dispatch(...)`) inside a `Commander` constructor runs before subclass `late final` fields and listeners are ready. Cascaded calls to other instances (`otherCommander..dispatch(...)`) are allowed.
 
 ```dart
 // Avoid
@@ -69,7 +71,7 @@ class OrderCommander extends Commander<OrderIntent, OrderState, OrderEffect> {
 
 ### `restart_command_missing_cancellation`
 
-An `async` `Command` with `ExecutionPolicy.restart` should cooperatively handle cancellation using `isCancelled`, `throwIfCancelled`, `race`, `runCancellable`, `sleep`, `listen`, `forEach`, `attach`, or `cancellationToken`.
+An `async` `Command` (or inline `on<I>(..., policy: ExecutionPolicy.restart)` / `onSystem<I>` registration) with `ExecutionPolicy.restart` should cooperatively handle cancellation using `scope.isCancelled`, `scope.throwIfCancelled`, `scope.race`, `scope.runCancellable`, `scope.sleep`, `scope.listen`, `scope.forEach`, `scope.attach`, `scope.cancellationToken`, or by passing `scope` / `scope.cancellationToken` to a helper function.
 
 ```dart
 // Avoid
@@ -118,22 +120,27 @@ if (showBadge) {
 
 ### `avoid_in_place_state_mutation`
 
-Mutating `s` (or `s.<field>`) in place and returning `s` directly inside `updateState((s) { ... })` causes `identical(oldState, newState)` to be `true`, skipping listener notifications and breaking Undo/Redo history.
+Mutating `s` or `s.<field>` in place inside `CommandScope.updateState((s) { ... })` — via collection mutators (`add`, `putIfAbsent`, `update`, `shuffle`, etc.) or direct field/index/increment assignments (`s.items[0] = x`, `s.count++`, `s.name = 'y'`) — corrupts `UndoRedoMixin` history and `select()` equality checks, even when returning `s.copyWith(...)`.
 
 ```dart
 // Avoid
 scope.updateState((s) {
   s.items.add(item);
-  return s;
+  return s.copyWith(count: s.count + 1);
 });
 
 // Prefer
-scope.updateState((s) => s.copyWith(items: [...s.items, item]));
+scope.updateState((s) {
+  final next = List.of(s.items)..add(item);
+  return s.copyWith(items: next, count: s.count + 1);
+});
 ```
 
 ### `prefer_sleep_in_restart_command`
 
-`Future.delayed(...)` cannot be cancelled when a command restarts, leaving dangling timers behind.
+`Future.delayed(...)` cannot be cancelled when a command restarts, leaving dangling timers behind. Applies to both `Command` subclasses and inline `on<I>(..., policy: ExecutionPolicy.restart)` handlers.
+
+**Quick Fix:** Automatically replaces single-argument `Future.delayed(duration)` with `<scope>.sleep(duration)`.
 
 ```dart
 // Avoid
@@ -141,4 +148,52 @@ await Future.delayed(const Duration(milliseconds: 300));
 
 // Prefer
 await scope.sleep(const Duration(milliseconds: 300));
+```
+
+### `avoid_commander_creation_in_build`
+
+Instantiating a `Commander` directly inside `build(BuildContext context)` — such as `final c = CounterCommander();`, `CommanderScope.value(value: CounterCommander(), ...)`, or `CommanderProvider.value(value: CounterCommander())` — creates a brand-new commander on every widget rebuild, discarding state and leaking resources.
+
+```dart
+// Avoid
+@override
+Widget build(BuildContext context) {
+  return CommanderScope.value(
+    value: CounterCommander(),
+    child: const CounterView(),
+  );
+}
+
+// Prefer
+@override
+Widget build(BuildContext context) {
+  return CommanderScope<CounterCommander>(
+    create: (_) => CounterCommander(),
+    child: const CounterView(),
+  );
+}
+```
+
+### `avoid_watch_or_select_in_callback`
+
+Calling `context.watch<C>()`, `context.select(...)`, `context.selectState(...)`, `CommanderScope.of<C>(context)` (with `listen: true` or omitted), `CommanderScope.select(...)`, or `CommanderScope.selectState(...)` inside UI event handlers (`onPressed`, `onTap`, `onChanged`, `onSubmitted`, etc.) subscribes to rebuilds outside `build()`.
+
+**Quick Fix:** Automatically replaces `context.watch<C>()` with `context.commander<C>()`.
+
+```dart
+// Avoid
+ElevatedButton(
+  onPressed: () {
+    context.watch<OrderCommander>().dispatch(const SubmitOrderIntent());
+  },
+  child: const Text('Submit'),
+);
+
+// Prefer
+ElevatedButton(
+  onPressed: () {
+    context.commander<OrderCommander>().dispatch(const SubmitOrderIntent());
+  },
+  child: const Text('Submit'),
+);
 ```

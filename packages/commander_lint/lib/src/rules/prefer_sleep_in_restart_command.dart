@@ -1,13 +1,16 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/diagnostic/diagnostic.dart';
 import 'package:analyzer/error/error.dart' show DiagnosticSeverity;
 import 'package:analyzer/error/listener.dart';
+import 'package:analyzer/source/source_range.dart';
 import 'package:custom_lint_builder/custom_lint_builder.dart';
 
 import '../utils/commander_ast_utils.dart';
 
 /// Flags `Future.delayed(...)` calls inside `execute()` of a `Command` with
-/// `ExecutionPolicy.restart`, recommending `scope.sleep(...)` instead.
+/// `ExecutionPolicy.restart` or inline `on<I>(..., policy: ExecutionPolicy.restart)`
+/// handlers, recommending `scope.sleep(...)` instead.
 class PreferSleepInRestartCommand extends DartLintRule {
   /// Creates the [PreferSleepInRestartCommand] rule.
   const PreferSleepInRestartCommand() : super(code: lintCode);
@@ -35,19 +38,30 @@ class PreferSleepInRestartCommand extends DartLintRule {
   }
 
   /// Returns all offending `Future.delayed(...)` AST nodes inside `execute()`
-  /// of [node].
+  /// of a restart `Command` or inline restart `on<I>` handlers of a `Commander`.
   static List<AstNode> findViolationsInClass(ClassDeclaration node) {
-    if (!isCommandClass(node) || !hasRestartExecutionPolicy(node)) {
-      return const <AstNode>[];
+    final violations = <AstNode>[];
+
+    if (isCommandClass(node) && hasRestartExecutionPolicy(node)) {
+      final execute = findExecuteMethod(node);
+      if (execute != null) {
+        final visitor = _FutureDelayedVisitor();
+        execute.body.accept(visitor);
+        violations.addAll(visitor.violations);
+      }
     }
-    final execute = findExecuteMethod(node);
-    if (execute == null) {
-      return const <AstNode>[];
+
+    for (final inline in findInlineRestartHandlers(node)) {
+      final visitor = _FutureDelayedVisitor();
+      inline.handler.body.accept(visitor);
+      violations.addAll(visitor.violations);
     }
-    final visitor = _FutureDelayedVisitor();
-    execute.body.accept(visitor);
-    return visitor.violations;
+
+    return violations;
   }
+
+  @override
+  List<Fix> getFixes() => <Fix>[_ReplaceFutureDelayedWithScopeSleep()];
 
   @override
   void run(
@@ -80,5 +94,58 @@ class _FutureDelayedVisitor extends RecursiveAstVisitor<void> {
       violations.add(node);
     }
     super.visitMethodInvocation(node);
+  }
+}
+
+class _ReplaceFutureDelayedWithScopeSleep extends DartFix {
+  @override
+  void run(
+    CustomLintResolver resolver,
+    ChangeReporter reporter,
+    CustomLintContext context,
+    Diagnostic analysisError,
+    List<Diagnostic> others,
+  ) {
+    void maybeFix(AstNode node, ArgumentList argumentList) {
+      if (node.offset != analysisError.offset ||
+          node.length != analysisError.length) {
+        return;
+      }
+      if (!isFutureDelayedCall(node)) {
+        return;
+      }
+      // Only offer an auto-fix when Future.delayed has exactly 1 positional
+      // duration argument (no computation callback).
+      if (argumentList.arguments.length != 1 ||
+          argumentList.arguments.first is NamedExpression) {
+        return;
+      }
+      final scopeParamName = findEnclosingRestartScopeParamName(node);
+      if (scopeParamName == null ||
+          scopeParamName.isEmpty ||
+          scopeParamName == '_') {
+        return;
+      }
+
+      final prefixRange = SourceRange(
+        node.offset,
+        argumentList.leftParenthesis.offset - node.offset,
+      );
+
+      final changeBuilder = reporter.createChangeBuilder(
+        message: 'Replace Future.delayed() with $scopeParamName.sleep()',
+        priority: 30,
+      );
+      changeBuilder.addDartFileEdit((builder) {
+        builder.addSimpleReplacement(prefixRange, '$scopeParamName.sleep');
+      });
+    }
+
+    context.registry.addInstanceCreationExpression((node) {
+      maybeFix(node, node.argumentList);
+    });
+    context.registry.addMethodInvocation((node) {
+      maybeFix(node, node.argumentList);
+    });
   }
 }

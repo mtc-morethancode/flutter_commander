@@ -80,13 +80,9 @@ class _ConstructorDispatchVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitMethodInvocation(MethodInvocation node) {
     final methodName = node.methodName.name;
-    if (methodName == 'dispatch' || methodName == 'dispatchSystem') {
-      final target = node.target?.unParenthesized;
-      if (target == null ||
-          target is ThisExpression ||
-          target is SuperExpression) {
-        violations.add(node);
-      }
+    if ((methodName == 'dispatch' || methodName == 'dispatchSystem') &&
+        isSelfOrImplicitTarget(node)) {
+      violations.add(node);
     }
     super.visitMethodInvocation(node);
   }
