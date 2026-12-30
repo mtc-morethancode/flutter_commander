@@ -38,7 +38,7 @@ class CommandRunner<S, E> {
   final Map<_ExecutionKey, Future<void>> _activeExecutions = {};
   final Map<_ExecutionKey, Queue<_QueuedExecution<S, E>>> _queues = {};
   final Map<_ExecutionKey, _DebounceState> _debounceTimers = {};
-  final Map<_ExecutionKey, DateTime> _throttleUntil = {};
+  final Map<_ExecutionKey, Timer> _throttleTimers = {};
 
   // All in-flight tokens (including concurrent executions and active streams)
   final Set<CancellationToken> _inFlightTokens = {};
@@ -48,6 +48,8 @@ class CommandRunner<S, E> {
   final Map<_ExecutionKey, int> _activeCountByKey = {};
   final Map<Command<dynamic, S, E>, int> _activeCountByCommand = {};
   final Map<Type, Map<Object?, int>> _activeByIntentAndKey = {};
+  final Map<CancellationToken, (CommandIntent intent, Object? key)>
+      _activeEntries = {};
   int _totalActiveExecutions = 0;
   final _ExecutionStatusNotifier _executionStatus = _ExecutionStatusNotifier();
 
@@ -100,9 +102,20 @@ class CommandRunner<S, E> {
     }
 
     final byKey = _activeByIntentAndKey[T];
-    if (byKey == null || byKey.isEmpty) return false;
-    if (concurrencyKey == null) return true;
-    return (byKey[concurrencyKey] ?? 0) > 0;
+    if (byKey != null && byKey.isNotEmpty) {
+      if (concurrencyKey == null || (byKey[concurrencyKey] ?? 0) > 0) {
+        return true;
+      }
+    }
+
+    // Fallback for polymorphic base intent types (e.g. sealed class FeatureIntent).
+    for (final entry in _activeEntries.values) {
+      if (entry.$1 is T &&
+          (concurrencyKey == null || entry.$2 == concurrencyKey)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Returns the number of currently active executions for [command].
@@ -137,6 +150,13 @@ class CommandRunner<S, E> {
       }
     }
 
+    // Under ExecutionPolicy.restart, eagerly cancel any already in-flight
+    // execution (or retained stream) so stale results cannot land while the
+    // new debounce window is pending.
+    if (command.policy == ExecutionPolicy.restart) {
+      _cancelActiveForRestart(execKey, command, intent);
+    }
+
     final completer = Completer<void>();
     final timer = Timer(duration, () async {
       _debounceTimers.remove(execKey);
@@ -164,13 +184,14 @@ class CommandRunner<S, E> {
     if (throttle != null && throttle > Duration.zero) {
       final execKey =
           _ExecutionKey(command, _getConcurrencyKey(command, intent));
-      final now = DateTime.now();
-      final allowedAt = _throttleUntil[execKey];
-      if (allowedAt != null && now.isBefore(allowedAt)) {
+      final existingTimer = _throttleTimers[execKey];
+      if (existingTimer != null && existingTimer.isActive) {
         _notifyIntentDropped(command, intent, 'throttle');
         return null;
       }
-      _throttleUntil[execKey] = now.add(throttle);
+      _throttleTimers[execKey] = Timer(throttle, () {
+        _throttleTimers.remove(execKey);
+      });
     }
 
     switch (command.policy) {
@@ -227,13 +248,11 @@ class CommandRunner<S, E> {
     }
   }
 
-  Future<void> _runRestart(
+  void _cancelActiveForRestart(
+    _ExecutionKey execKey,
     Command<dynamic, S, E> command,
     CommandIntent intent,
-  ) async {
-    final execKey = _ExecutionKey(command, _getConcurrencyKey(command, intent));
-
-    // 1. Cancel previous running token AND any retained stream tokens for this key
+  ) {
     final previousToken = _activeTokens[execKey];
     final previousStreamTokens = _activeStreamTokens.remove(execKey);
     var didRestart = false;
@@ -256,6 +275,16 @@ class CommandRunner<S, E> {
     if (didRestart) {
       _notifyCommandRestarted(command, intent);
     }
+  }
+
+  FutureOr<void> _runRestart(
+    Command<dynamic, S, E> command,
+    CommandIntent intent,
+  ) {
+    final execKey = _ExecutionKey(command, _getConcurrencyKey(command, intent));
+
+    // 1. Cancel previous running token AND any retained stream tokens for this key
+    _cancelActiveForRestart(execKey, command, intent);
 
     // 2. Setup fresh cancellation token
     final token = CancellationToken();
@@ -265,19 +294,18 @@ class CommandRunner<S, E> {
       final execution = _executeCommand(command, intent, token, execKey);
       if (execution is Future) {
         _activeExecutions[execKey] = execution;
-        try {
-          await execution;
-        } finally {
+        return execution.whenComplete(() {
           if (_activeTokens[execKey] == token) {
             _activeTokens.remove(execKey);
             final _ = _activeExecutions.remove(execKey);
           }
-        }
+        });
       } else {
         if (_activeTokens[execKey] == token) {
           _activeTokens.remove(execKey);
           final _ = _activeExecutions.remove(execKey);
         }
+        return null;
       }
     } catch (_) {
       if (_activeTokens[execKey] == token) {
@@ -384,7 +412,23 @@ class CommandRunner<S, E> {
         );
     }
 
-    _incrementActive(execKey, command, intentType);
+    _incrementActive(execKey, command, intent, token);
+
+    if (Commander.enableTimelineTracing) {
+      final commanderId =
+          _commander != null ? commanderDebugId(_commander!) : null;
+      developer.postEvent(
+        'flutter_commander:command_started',
+        <String, Object?>{
+          if (commanderId != null) 'commanderId': commanderId,
+          if (_commander != null)
+            'commander': _commander.runtimeType.toString(),
+          'command': command.runtimeType.toString(),
+          'intent': intentType.toString(),
+          'policy': command.policy.name,
+        },
+      );
+    }
 
     final hasObserver = Commander.observer != null;
     final hasInterceptors = _interceptors.isNotEmpty;
@@ -419,8 +463,8 @@ class CommandRunner<S, E> {
           (_) {
             stopwatch.stop();
             _inFlightTokens.remove(token);
-            _retainStreamTokenIfNeeded(execKey, token);
-            _decrementActive(execKey, command, intentType);
+            _retainStreamTokenIfNeeded(execKey, token, scope);
+            _decrementActive(execKey, command, intentType, token);
             timelineTask?.finish(
               arguments: const <String, String>{'status': 'completed'},
             );
@@ -449,7 +493,7 @@ class CommandRunner<S, E> {
                 },
               );
             }
-            _decrementActive(execKey, command, intentType);
+            _decrementActive(execKey, command, intentType, token);
             try {
               if (!isCancelled) {
                 _reportError(
@@ -477,8 +521,8 @@ class CommandRunner<S, E> {
       } else {
         // Synchronous completion
         stopwatch.stop();
-        _retainStreamTokenIfNeeded(execKey, token);
-        _decrementActive(execKey, command, intentType);
+        _retainStreamTokenIfNeeded(execKey, token, scope);
+        _decrementActive(execKey, command, intentType, token);
         timelineTask?.finish(
           arguments: const <String, String>{'status': 'completed'},
         );
@@ -496,7 +540,7 @@ class CommandRunner<S, E> {
       timelineTask?.finish(
         arguments: const <String, String>{'status': 'cancelled'},
       );
-      _decrementActive(execKey, command, intentType);
+      _decrementActive(execKey, command, intentType, token);
       _notifyExecutionFinished(
         command,
         intent,
@@ -516,7 +560,7 @@ class CommandRunner<S, E> {
                 'error': _safeString(error),
               },
       );
-      _decrementActive(execKey, command, intentType);
+      _decrementActive(execKey, command, intentType, token);
       try {
         if (!isCancelled) {
           _reportError(
@@ -625,13 +669,21 @@ class CommandRunner<S, E> {
   void _retainStreamTokenIfNeeded(
     _ExecutionKey execKey,
     CancellationToken token,
+    _ControlledCommandScope<S, E> scope,
   ) {
     if (!token.hasListeners || token.isCancelled) return;
     _inFlightTokens.add(token);
     final streamSet =
         _activeStreamTokens.putIfAbsent(execKey, () => <CancellationToken>{});
     streamSet.add(token);
-    token.attach(() {
+
+    var released = false;
+    void Function()? detachRetention;
+
+    void releaseToken() {
+      if (released) return;
+      released = true;
+      detachRetention?.call();
       _inFlightTokens.remove(token);
       final set = _activeStreamTokens[execKey];
       if (set != null) {
@@ -640,20 +692,33 @@ class CommandRunner<S, E> {
           _activeStreamTokens.remove(execKey);
         }
       }
-    });
+    }
+
+    detachRetention = token.attach(releaseToken);
+
+    if (scope.hasActiveStreams) {
+      scope.onLastStreamClosed = () {
+        if (!released) {
+          releaseToken();
+        }
+      };
+    }
   }
 
   void _incrementActive(
     _ExecutionKey execKey,
     Command<dynamic, S, E> command,
-    Type intentType,
+    CommandIntent intent,
+    CancellationToken token,
   ) {
+    final intentType = intent.runtimeType;
     _totalActiveExecutions++;
     _activeCountByKey[execKey] = (_activeCountByKey[execKey] ?? 0) + 1;
     _activeCountByCommand[command] = (_activeCountByCommand[command] ?? 0) + 1;
     final byKey =
         _activeByIntentAndKey.putIfAbsent(intentType, () => <Object?, int>{});
     byKey[execKey.key] = (byKey[execKey.key] ?? 0) + 1;
+    _activeEntries[token] = (intent, execKey.key);
     if (!_isDisposed) {
       _executionStatus.notify();
     }
@@ -663,7 +728,9 @@ class CommandRunner<S, E> {
     _ExecutionKey execKey,
     Command<dynamic, S, E> command,
     Type intentType,
+    CancellationToken token,
   ) {
+    _activeEntries.remove(token);
     if (_totalActiveExecutions > 0) {
       _totalActiveExecutions--;
     }
@@ -886,7 +953,11 @@ class CommandRunner<S, E> {
       }
     }
     _debounceTimers.clear();
-    _throttleUntil.clear();
+
+    for (final timer in _throttleTimers.values) {
+      timer.cancel();
+    }
+    _throttleTimers.clear();
 
     // Cancel all in-flight tokens across all policies (including concurrent & streams)
     for (final token in List<CancellationToken>.from(_inFlightTokens)) {
@@ -925,6 +996,7 @@ class CommandRunner<S, E> {
     _activeCountByKey.clear();
     _activeCountByCommand.clear();
     _activeByIntentAndKey.clear();
+    _activeEntries.clear();
     _totalActiveExecutions = 0;
     _executionStatus.dispose();
   }
@@ -984,6 +1056,10 @@ class _ControlledCommandScope<S, E> implements CommandScope<S, E> {
   final Future<void> Function(CommandIntent intent)? _dispatch;
   @override
   final CancellationToken cancellationToken;
+  int _activeStreamCount = 0;
+  void Function()? onLastStreamClosed;
+
+  bool get hasActiveStreams => _activeStreamCount > 0;
 
   _ControlledCommandScope({
     required S Function() getState,
@@ -1049,7 +1125,27 @@ class _ControlledCommandScope<S, E> implements CommandScope<S, E> {
     void Function()? onDone,
     bool? cancelOnError,
   }) {
-    late final void Function() detach;
+    if (cancellationToken.isCancelled) {
+      final emptySub = Stream<T>.empty().listen(null);
+      unawaited(emptySub.cancel());
+      return emptySub;
+    }
+
+    void Function()? detach;
+    var released = false;
+    _activeStreamCount++;
+
+    void releaseStream() {
+      if (released) return;
+      released = true;
+      detach?.call();
+      if (_activeStreamCount > 0) {
+        _activeStreamCount--;
+        if (_activeStreamCount == 0) {
+          onLastStreamClosed?.call();
+        }
+      }
+    }
 
     final subscription = stream.listen(
       (data) {
@@ -1068,11 +1164,11 @@ class _ControlledCommandScope<S, E> implements CommandScope<S, E> {
           }
         }
         if (cancelOnError == true) {
-          detach();
+          releaseStream();
         }
       },
       onDone: () {
-        detach();
+        releaseStream();
         if (!cancellationToken.isCancelled && onDone != null) {
           onDone();
         }
@@ -1080,9 +1176,12 @@ class _ControlledCommandScope<S, E> implements CommandScope<S, E> {
       cancelOnError: cancelOnError,
     );
 
-    detach = cancellationToken.attach(() {
-      unawaited(subscription.cancel());
-    });
+    if (!released) {
+      detach = cancellationToken.attach(() {
+        unawaited(subscription.cancel());
+        releaseStream();
+      });
+    }
 
     return subscription;
   }

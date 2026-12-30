@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commander/commander.dart';
 import '../core/intent.dart';
 import 'commander_scope.dart';
 import 'effect_subscription_manager.dart';
+import 'safe_set_state.dart';
 
 /// A clean, declarative base widget for building full screens and features in `flutter_commander`.
 ///
@@ -162,24 +162,20 @@ class _CommanderViewState<C extends Commander<I, S, E>, I extends CommandIntent,
     if (!widget.bufferWhileInactive) {
       _effectManager?.clearBuffer();
     }
+    if (widget.listenOnlyWhenActive != oldWidget.listenOnlyWhenActive ||
+        widget.bufferWhileInactive != oldWidget.bufferWhileInactive) {
+      _manager.updateRoute(context);
+    }
     if (!identical(widget.commander, oldWidget.commander)) {
       _subscribe();
     }
   }
 
-  void _safeSetState(VoidCallback fn) {
-    if (!mounted) return;
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(fn);
-        }
-      });
-    } else {
-      setState(fn);
-    }
-  }
+  void _safeSetState(VoidCallback fn) => scheduleSafeSetState(
+        isMounted: () => mounted,
+        setState: setState,
+        fn: fn,
+      );
 
   void _subscribe() {
     final commander =

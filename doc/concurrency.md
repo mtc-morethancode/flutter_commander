@@ -157,7 +157,7 @@ class AddToCartCommand extends Command<AddToCartIntent, CartState, CartEffect> {
 Check whether a command (optionally for a specific key) is currently active:
 
 ```dart
-final isAddingMacBook = commander.isRunning<AddToCartCommand>('macbook-pro');
+final isAddingMacBook = commander.isRunning<AddToCartIntent>('macbook-pro');
 final activeCount = commander.activeExecutionCount;
 final status = commander.executionStatus;
 ```

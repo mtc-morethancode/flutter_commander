@@ -41,6 +41,17 @@ final class _AsyncThrowIntent extends _TestIntent {
   final Object error;
 }
 
+final class _ThrottledCommander extends Commander<_TestIntent, int, String> {
+  _ThrottledCommander() : super(0) {
+    on<_IncrementIntent>(
+      (CommandScope<int, String> scope, _IncrementIntent intent) {
+        scope.updateState((int s) => s + 1);
+      },
+      throttle: const Duration(milliseconds: 500),
+    );
+  }
+}
+
 final class _TestCommander extends Commander<_TestIntent, int, String> {
   _TestCommander([super.initialState = 0]);
 
@@ -246,6 +257,23 @@ void main() {
         ),
       ],
     );
+
+    group('fakeAsync throttle parity', () {
+      commanderTest<_ThrottledCommander, _TestIntent, int, String>(
+        'advances real Commander throttle window deterministically with elapse',
+        build: _ThrottledCommander.new,
+        act: (_ThrottledCommander commander) {
+          unawaited(commander.dispatch(const _IncrementIntent()));
+          unawaited(commander.dispatch(const _IncrementIntent()));
+          Timer(const Duration(milliseconds: 600), () {
+            unawaited(commander.dispatch(const _IncrementIntent()));
+          });
+        },
+        elapse: const Duration(milliseconds: 700),
+        expectStates: () => <int>[1, 2],
+        strictEffects: true,
+      );
+    });
 
     group('lifecycle ordering', () {
       final List<String> events = <String>[];

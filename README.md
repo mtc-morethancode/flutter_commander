@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pub.dev/packages/flutter_commander"><img src="https://img.shields.io/badge/pub-v2.1.0-blue.svg" alt="pub package" /></a>
+  <a href="https://pub.dev/packages/flutter_commander"><img src="https://img.shields.io/badge/pub-v2.2.0-blue.svg" alt="pub package" /></a>
   <a href="https://dart.dev"><img src="https://img.shields.io/badge/Dart-3.0+-0175C2.svg" alt="Dart SDK" /></a>
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.10+-02569B.svg" alt="Flutter" /></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>

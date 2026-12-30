@@ -99,6 +99,9 @@ class TestCommandScope<S, E> implements CommandScope<S, E> {
       return;
     }
     final S nextState = reducer(_state);
+    if (identical(_state, nextState) || _state == nextState) {
+      return;
+    }
     _state = nextState;
     _states.add(nextState);
     _history.add(nextState);
@@ -222,31 +225,44 @@ class TestCommandScope<S, E> implements CommandScope<S, E> {
       return emptySub;
     }
 
-    late final StreamSubscription<T> subscription;
-    late final void Function() detach;
+    void Function()? detach;
     var detached = false;
 
-    subscription = stream.listen(
+    void release() {
+      if (detached) return;
+      detached = true;
+      detach?.call();
+    }
+
+    final StreamSubscription<T> subscription = stream.listen(
       (T data) {
         if (isCancelled) {
           return;
         }
         onData?.call(data);
       },
-      onError: onError,
-      onDone: () {
-        if (!detached) {
-          detached = true;
-          detach();
+      onError: (Object error, StackTrace stackTrace) {
+        if (!isCancelled && onError != null) {
+          _invokeErrorCallback(onError, error, stackTrace);
         }
-        onDone?.call();
+        if (cancelOnError == true) {
+          release();
+        }
+      },
+      onDone: () {
+        release();
+        if (!isCancelled) {
+          onDone?.call();
+        }
       },
       cancelOnError: cancelOnError,
     );
 
-    detach = attach(() {
-      unawaited(subscription.cancel());
-    });
+    if (!detached) {
+      detach = attach(() {
+        unawaited(subscription.cancel());
+      });
+    }
 
     return subscription;
   }
@@ -258,20 +274,20 @@ class TestCommandScope<S, E> implements CommandScope<S, E> {
     Function? onError,
     bool? cancelOnError,
   }) {
-    throwIfCancelled();
+    if (isCancelled) {
+      return Future<void>.value();
+    }
+
     final Completer<void> completer = Completer<void>();
     late final StreamSubscription<T> subscription;
+    void Function()? detach;
 
-    final void Function() detach = attach(() {
-      unawaited(subscription.cancel());
+    void completeCleanly() {
+      detach?.call();
       if (!completer.isCompleted) {
-        try {
-          throwIfCancelled();
-        } catch (error, stackTrace) {
-          completer.completeError(error, stackTrace);
-        }
+        completer.complete();
       }
-    });
+    }
 
     subscription = stream.listen(
       (T data) {
@@ -281,7 +297,7 @@ class TestCommandScope<S, E> implements CommandScope<S, E> {
         try {
           onData(data);
         } catch (error, stackTrace) {
-          detach();
+          detach?.call();
           unawaited(subscription.cancel());
           if (!completer.isCompleted) {
             completer.completeError(error, stackTrace);
@@ -289,31 +305,32 @@ class TestCommandScope<S, E> implements CommandScope<S, E> {
         }
       },
       onError: (Object error, StackTrace stackTrace) {
+        if (isCancelled) return;
         if (onError != null) {
           _invokeErrorCallback(onError, error, stackTrace);
-          if (cancelOnError ?? false) {
-            detach();
-            unawaited(subscription.cancel());
-            if (!completer.isCompleted) {
-              completer.completeError(error, stackTrace);
-            }
+          if (cancelOnError == true) {
+            completeCleanly();
           }
-        } else if (cancelOnError ?? true) {
-          detach();
+        } else {
+          detach?.call();
           unawaited(subscription.cancel());
           if (!completer.isCompleted) {
             completer.completeError(error, stackTrace);
           }
         }
       },
-      onDone: () {
-        detach();
+      onDone: completeCleanly,
+      cancelOnError: cancelOnError,
+    );
+
+    if (!completer.isCompleted) {
+      detach = attach(() {
+        unawaited(subscription.cancel());
         if (!completer.isCompleted) {
           completer.complete();
         }
-      },
-      cancelOnError: cancelOnError,
-    );
+      });
+    }
 
     return completer.future;
   }

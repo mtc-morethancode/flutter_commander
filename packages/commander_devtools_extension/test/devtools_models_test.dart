@@ -177,6 +177,16 @@ void main() {
           'command': 'SearchCommand',
         },
       );
+      final started = TimelineEventEntry.fromExtensionEvent(
+        extensionKind: 'flutter_commander:command_started',
+        data: <String, Object?>{
+          'commanderId': 'commander_1',
+          'commander': 'ShopCommander',
+          'command': 'LoadProducts',
+          'intent': 'LoadProductsIntent',
+          'policy': 'restart',
+        },
+      );
 
       expect(completed.matchesFilter(TimelineEventFilter.all), isTrue);
       expect(completed.matchesFilter(TimelineEventFilter.completed), isTrue);
@@ -188,6 +198,18 @@ void main() {
       expect(effect.matchesFilter(TimelineEventFilter.effects), isTrue);
       expect(dropped.matchesFilter(TimelineEventFilter.dropped), isTrue);
       expect(restarted.matchesFilter(TimelineEventFilter.restarted), isTrue);
+
+      expect(started.kind, TimelineEventKind.commandStarted);
+      expect(started.shortLabel, 'Started');
+      expect(started.commanderId, 'commander_1');
+      expect(started.commander, 'ShopCommander');
+      expect(started.command, 'LoadProducts');
+      expect(started.intent, 'LoadProductsIntent');
+      expect(started.policy, 'restart');
+      expect(started.matchesFilter(TimelineEventFilter.all), isTrue);
+      expect(started.matchesFilter(TimelineEventFilter.completed), isFalse);
+      expect(started.matchesQuery('started'), isTrue);
+      expect(started.matchesQuery('loadproducts'), isTrue);
 
       expect(completed.matchesQuery('loadprod'), isTrue);
       expect(completed.matchesQuery('nonexistent'), isFalse);
@@ -305,7 +327,7 @@ void main() {
 
       final decoded = jsonDecode(jsonStr) as Map<String, Object?>;
       expect(decoded['tool'], 'flutter_commander_devtools');
-      expect(decoded['version'], '2.1.0');
+      expect(decoded['version'], '2.2.0');
       expect(decoded['liveCommanderCount'], 1);
       expect(decoded['totalActiveExecutions'], 1);
       expect(decoded['recentEvents'], hasLength(2));
@@ -414,6 +436,232 @@ void main() {
 
       controller.clearEvents();
       expect(controller.events, isEmpty);
+    });
+
+    test(
+        'syncs activeExecutions live on command_started and command_finished '
+        'for selected and non-selected commanders', () async {
+      final client = _FakeServiceClient(initiallyConnected: false);
+      addTearDown(client.dispose);
+
+      var inspectCount = 0;
+      client.handlers['ext.flutter_commander.list'] = (_) => <String, Object?>{
+            'commanders': <Object?>[
+              <String, Object?>{
+                'id': 'commander_1',
+                'type': 'AuthCommander',
+                'activeExecutions': 0,
+                'commandCount': 2,
+              },
+              <String, Object?>{
+                'id': 'commander_2',
+                'type': 'FeedCommander',
+                'activeExecutions': 0,
+                'commandCount': 3,
+              },
+            ],
+          };
+      client.handlers['ext.flutter_commander.inspect'] = (args) {
+        inspectCount++;
+        final id = args?['id'] ?? 'commander_1';
+        return <String, Object?>{
+          'id': id,
+          'type': id == 'commander_1' ? 'AuthCommander' : 'FeedCommander',
+          'state': 'State(ok: true)',
+          'activeExecutions': 1,
+          'commands': <Object?>[],
+        };
+      };
+
+      final controller = CommanderDevToolsController(client: client);
+      addTearDown(controller.dispose);
+
+      client._connected.value = true;
+      await controller.refresh();
+
+      expect(controller.selectedCommanderId, 'commander_1');
+      final initialInspectCount = inspectCount;
+
+      // Reset commander_1 activeExecutions to 0 via command_finished, and check clamp at >= 0.
+      client.emitEvent('flutter_commander:command_finished', <String, Object?>{
+        'commanderId': 'commander_1',
+        'commander': 'AuthCommander',
+        'command': 'InitCommand',
+        'status': 'completed',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.commanders[0].activeExecutions, 0);
+
+      client.emitEvent('flutter_commander:command_finished', <String, Object?>{
+        'commanderId': 'commander_1',
+        'commander': 'AuthCommander',
+        'command': 'ExtraFinishCommand',
+        'status': 'completed',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.commanders[0].activeExecutions, 0);
+
+      // Start a command on the NON-selected commander (commander_2).
+      client.emitEvent('flutter_commander:command_started', <String, Object?>{
+        'commanderId': 'commander_2',
+        'commander': 'FeedCommander',
+        'command': 'FetchFeedCommand',
+        'intent': 'FetchFeedIntent',
+        'policy': 'restart',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.events.first.kind, TimelineEventKind.commandStarted);
+      expect(controller.events.first.shortLabel, 'Started');
+      expect(controller.commanders[1].activeExecutions, 1);
+      expect(controller.totalActiveExecutions, 1);
+
+      // Start a command on the SELECTED commander (commander_1).
+      client.emitEvent('flutter_commander:command_started', <String, Object?>{
+        'commanderId': 'commander_1',
+        'commander': 'AuthCommander',
+        'command': 'LoginCommand',
+        'intent': 'LoginIntent',
+        'policy': 'drop',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.commanders[0].activeExecutions, 1);
+      expect(controller.commanders[1].activeExecutions, 1);
+      expect(controller.totalActiveExecutions, 2);
+
+      // Wait for debounced inspect triggered by selected commander's command_started.
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      expect(inspectCount, greaterThan(initialInspectCount));
+
+      // Finish command on non-selected commander (commander_2) -> decrements to 0.
+      client.emitEvent('flutter_commander:command_finished', <String, Object?>{
+        'commanderId': 'commander_2',
+        'commander': 'FeedCommander',
+        'command': 'FetchFeedCommand',
+        'status': 'completed',
+        'durationMs': 35,
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.commanders[1].activeExecutions, 0);
+      expect(controller.commanders[0].activeExecutions, 1);
+      expect(controller.totalActiveExecutions, 1);
+    });
+
+    test('memoizes currentStateDiff across unrelated UI updates', () async {
+      final client = _FakeServiceClient(initiallyConnected: false);
+      addTearDown(client.dispose);
+
+      var remoteState = 'CounterState(count: 1)';
+      client.handlers['ext.flutter_commander.list'] = (_) => <String, Object?>{
+            'commanders': <Object?>[
+              <String, Object?>{
+                'id': 'commander_1',
+                'type': 'CounterCommander',
+                'activeExecutions': 0,
+                'commandCount': 1,
+              },
+            ],
+          };
+      client.handlers['ext.flutter_commander.inspect'] =
+          (_) => <String, Object?>{
+                'id': 'commander_1',
+                'type': 'CounterCommander',
+                'state': remoteState,
+                'activeExecutions': 0,
+                'commands': <Object?>[],
+              };
+
+      final controller = CommanderDevToolsController(client: client);
+      addTearDown(controller.dispose);
+
+      client._connected.value = true;
+      await controller.refresh();
+
+      // Fallback state snapshot diff is cached across unrelated filter/search updates.
+      final initialDiff = controller.currentStateDiff;
+      expect(initialDiff, isNotEmpty);
+
+      controller.setSearchQuery('counter');
+      expect(identical(controller.currentStateDiff, initialDiff), isTrue);
+
+      controller.setFilter(TimelineEventFilter.errors);
+      expect(identical(controller.currentStateDiff, initialDiff), isTrue);
+
+      controller.setSearchQuery('');
+      controller.setFilter(TimelineEventFilter.all);
+      expect(identical(controller.currentStateDiff, initialDiff), isTrue);
+
+      // Recomputes when a state_changed event arrives for the selected commander.
+      client.emitEvent('flutter_commander:state_changed', <String, Object?>{
+        'commanderId': 'commander_1',
+        'commander': 'CounterCommander',
+        'oldState': 'CounterState(count: 1)',
+        'newState': 'CounterState(count: 2)',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      final firstTransitionDiff = controller.currentStateDiff;
+      expect(identical(firstTransitionDiff, initialDiff), isFalse);
+      expect(
+        firstTransitionDiff
+            .where((l) => l.type == StateDiffLineType.added)
+            .map((l) => l.text),
+        contains('  count: 2,'),
+      );
+
+      // Cached again across unrelated updates.
+      controller.setSearchQuery('abc');
+      expect(
+        identical(controller.currentStateDiff, firstTransitionDiff),
+        isTrue,
+      );
+
+      // Emit a second state_changed event and verify selecting the older event recomputes.
+      final firstEvent = controller.events.first;
+      client.emitEvent('flutter_commander:state_changed', <String, Object?>{
+        'commanderId': 'commander_1',
+        'commander': 'CounterCommander',
+        'oldState': 'CounterState(count: 2)',
+        'newState': 'CounterState(count: 3)',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      final secondTransitionDiff = controller.currentStateDiff;
+      expect(identical(secondTransitionDiff, firstTransitionDiff), isFalse);
+      expect(
+        secondTransitionDiff
+            .where((l) => l.type == StateDiffLineType.added)
+            .map((l) => l.text),
+        contains('  count: 3,'),
+      );
+
+      // Selecting the older event recomputes diff for that event.
+      controller.selectEvent(firstEvent);
+      final selectedEventDiff = controller.currentStateDiff;
+      expect(identical(selectedEventDiff, secondTransitionDiff), isFalse);
+      expect(
+        selectedEventDiff
+            .where((l) => l.type == StateDiffLineType.added)
+            .map((l) => l.text),
+        contains('  count: 2,'),
+      );
+
+      // Cached across filter changes while event is selected.
+      controller.setFilter(TimelineEventFilter.completed);
+      expect(identical(controller.currentStateDiff, selectedEventDiff), isTrue);
+
+      // Clearing selectedEvent recomputes back to latest transition.
+      controller.selectEvent(null);
+      final backToLatestDiff = controller.currentStateDiff;
+      expect(identical(backToLatestDiff, selectedEventDiff), isFalse);
+      expect(
+        backToLatestDiff
+            .where((l) => l.type == StateDiffLineType.added)
+            .map((l) => l.text),
+        contains('  count: 3,'),
+      );
     });
   });
 }

@@ -96,6 +96,10 @@ class _CommanderListenerState<C extends Commander<dynamic, dynamic, E>, E>
     if (!widget.bufferWhileInactive) {
       _effectManager?.clearBuffer();
     }
+    if (widget.listenOnlyWhenActive != oldWidget.listenOnlyWhenActive ||
+        widget.bufferWhileInactive != oldWidget.bufferWhileInactive) {
+      _manager.updateRoute(context);
+    }
     if (!identical(widget.commander, oldWidget.commander)) {
       _subscribe();
     }

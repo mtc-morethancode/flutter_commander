@@ -382,6 +382,15 @@ abstract class Commander<I extends CommandIntent, S, E>
     StackTrace stackTrace,
     CommandIntent intent,
   ) {
+    assert(() {
+      if (debugLogUnhandledErrors && kDebugMode) {
+        debugPrint(
+          '[flutter_commander] [UnhandledError] in $runtimeType while '
+          'handling ${intent.runtimeType}: $error\n$stackTrace',
+        );
+      }
+      return true;
+    }());
     Error.throwWithStackTrace(error, stackTrace);
   }
 

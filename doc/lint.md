@@ -17,7 +17,7 @@ Or add them directly to `pubspec.yaml`:
 ```yaml
 dev_dependencies:
   custom_lint: ^0.8.1
-  commander_lint: ^2.1.1
+  commander_lint: ^2.2.0
 ```
 
 ---
@@ -48,13 +48,15 @@ The command exits with a non-zero status code when warnings or errors are detect
 
 ## 4. Rule Reference
 
-| Rule | Severity | Summary |
-| :--- | :---: | :--- |
-| `avoid_dispatch_in_commander_constructor` | `WARNING` | Avoid `dispatch()` / `dispatchSystem()` in a `Commander` constructor; move to `onInit()`. |
-| `restart_command_missing_cancellation` | `WARNING` | Async `ExecutionPolicy.restart` commands should reference a `CommandScope` cancellation helper. |
-| `avoid_conditional_select_without_aspect_key` | `WARNING` | Pass an explicit `aspectKey:` when calling `select()` / `selectState()` inside conditionals or loops. |
-| `avoid_in_place_state_mutation` | `WARNING` | Avoid mutating state collections in place and returning the same instance in `updateState()`. |
-| `prefer_sleep_in_restart_command` | `INFO` | Prefer `scope.sleep(...)` over `Future.delayed(...)` in `ExecutionPolicy.restart` commands. |
+| Rule | Severity | Quick Fix | Summary |
+| :--- | :---: | :---: | :--- |
+| `avoid_dispatch_in_commander_constructor` | `WARNING` | — | Avoid `dispatch()` / `dispatchSystem()` in a `Commander` constructor; move to `onInit()`. |
+| `restart_command_missing_cancellation` | `WARNING` | — | Async `ExecutionPolicy.restart` commands (class-based and inline `on<I>`) should reference a `scope` cancellation helper. |
+| `avoid_conditional_select_without_aspect_key` | `WARNING` | — | Pass an explicit `aspectKey:` when calling `select()` / `selectState()` inside conditionals or loops. |
+| `avoid_in_place_state_mutation` | `WARNING` | — | Avoid mutating state collections or fields in place inside `updateState()`. |
+| `prefer_sleep_in_restart_command` | `INFO` | ✅ | Prefer `scope.sleep(...)` over `Future.delayed(...)` in `ExecutionPolicy.restart` commands. |
+| `avoid_commander_creation_in_build` | `WARNING` | — | Avoid instantiating a `Commander` inside `build()`; provide it via `CommanderScope(create: ...)`. |
+| `avoid_watch_or_select_in_callback` | `WARNING` | ✅ | Avoid `context.watch<C>()` / `context.select(...)` inside UI event callbacks; use `context.commander<C>()` or `context.dispatch<C, I>()`. |
 
 ---
 
@@ -159,9 +161,9 @@ scope.updateState((s) => s.copyWith(items: [...s.items, item]));
 
 ---
 
-### `prefer_sleep_in_restart_command` (`INFO`)
+### `prefer_sleep_in_restart_command` (`INFO`, Quick Fix ✅)
 
-`Future.delayed(...)` cannot be cancelled when an `ExecutionPolicy.restart` command restarts, leaving dangling timers behind. Use `scope.sleep(...)` instead.
+`Future.delayed(...)` cannot be cancelled when an `ExecutionPolicy.restart` command restarts, leaving dangling timers behind. Use `scope.sleep(...)` instead (supports IDE auto-fix for single-argument `Future.delayed(duration)`).
 
 ```dart
 // Avoid
@@ -169,4 +171,50 @@ await Future.delayed(const Duration(milliseconds: 300));
 
 // Prefer
 await scope.sleep(const Duration(milliseconds: 300));
+```
+
+---
+
+### `avoid_commander_creation_in_build` (`WARNING`)
+
+Instantiating a `Commander` directly inside `build()` (including `CommanderScope.value(value: MyCommander())`) recreates state and leaks resources on every widget rebuild. Provide commanders via `CommanderScope(create: ...)` or `CommanderProvider(create: ...)`.
+
+```dart
+// Avoid
+@override
+Widget build(BuildContext context) {
+  return CommanderScope.value(
+    value: CounterCommander(),
+    child: const CounterPage(),
+  );
+}
+
+// Prefer
+@override
+Widget build(BuildContext context) {
+  return CommanderScope<CounterCommander>(
+    create: (_) => CounterCommander(),
+    child: const CounterPage(),
+  );
+}
+```
+
+---
+
+### `avoid_watch_or_select_in_callback` (`WARNING`, Quick Fix ✅)
+
+Calling `context.watch<C>()`, `context.select(...)`, `context.selectState(...)`, or `CommanderScope.of<C>(context)` inside UI event callbacks (`onPressed`, `onTap`, `onChanged`, etc.) registers widget rebuild dependencies outside the build phase. Use `context.commander<C>()` or `context.dispatch<C, I>()` instead (includes an IDE Quick Fix converting `context.watch<C>()` → `context.commander<C>()`).
+
+```dart
+// Avoid
+ElevatedButton(
+  onPressed: () => context.watch<CartCommander>().dispatch(const CheckoutIntent()),
+  child: const Text('Checkout'),
+);
+
+// Prefer
+ElevatedButton(
+  onPressed: () => context.commander<CartCommander>().dispatch(const CheckoutIntent()),
+  child: const Text('Checkout'),
+);
 ```

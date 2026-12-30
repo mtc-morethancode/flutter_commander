@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../commander/commander.dart';
+import 'safe_set_state.dart';
 
 /// Injects and manages the lifecycle of a [Commander] in the widget tree.
 ///
@@ -256,19 +256,11 @@ class _CommanderScopeState<C extends Commander<dynamic, dynamic, dynamic>>
     }
   }
 
-  void _safeSetState(VoidCallback fn) {
-    if (!mounted) return;
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(fn);
-        }
-      });
-    } else {
-      setState(fn);
-    }
-  }
+  void _safeSetState(VoidCallback fn) => scheduleSafeSetState(
+        isMounted: () => mounted,
+        setState: setState,
+        fn: fn,
+      );
 
   void _onStateChanged() {
     final element = _modelElement;
@@ -347,7 +339,11 @@ class _CommanderInheritedModel<C extends Commander<dynamic, dynamic, dynamic>>
     _CommanderInheritedModel<C> oldWidget,
     Set<_Aspect> dependencies,
   ) {
-    if (!identical(commander, oldWidget.commander)) {
+    // Only force-notify all dependents when swapping one concrete commander
+    // instance for another — not on the first state update after lazy creation
+    // (where oldWidget.commander was null).
+    if (oldWidget.commander != null &&
+        !identical(commander, oldWidget.commander)) {
       return true;
     }
 

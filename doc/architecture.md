@@ -177,7 +177,7 @@ class ThemeCommander extends SimpleCommander<ThemeIntent, ThemeState> {
 ### Command Chaining & Execution Introspection
 
 * **Command Chaining**: Inside any command, trigger a follow-up intent via `scope.dispatch(intent)`.
-* **Execution Status**: Check active work with `commander.isRunning<CheckoutCommand>([key])`, `commander.activeExecutionCount`, and `commander.executionStatus`.
+* **Execution Status**: Check active work with `commander.isRunning<CheckoutIntent>([key])`, `commander.activeExecutionCount`, and `commander.executionStatus`.
 * **Runtime Introspection**: Read `commander.registeredCommands` or call `commander.describe()` to inspect registered intents, policies, debounce/throttle, and retry rules.
 
 ---

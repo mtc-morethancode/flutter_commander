@@ -7,10 +7,11 @@ import 'package:custom_lint_builder/custom_lint_builder.dart';
 import '../utils/commander_ast_utils.dart';
 
 /// Flags `updateState((s) { ... })` closures that mutate `s` (or `s.<field>`)
-/// in place and return `s` directly.
+/// in place.
 ///
-/// Returning the same state instance causes `identical(oldState, newState)` to
-/// be `true`, skipping listener notifications and breaking Undo/Redo history.
+/// Mutating state or its nested collections in place corrupts `UndoRedoMixin`
+/// history, breaks `select()` equality comparisons, and skips listener
+/// notifications when `s` is returned directly.
 class AvoidInPlaceStateMutation extends DartLintRule {
   /// Creates the [AvoidInPlaceStateMutation] rule.
   const AvoidInPlaceStateMutation() : super(code: lintCode);
@@ -19,7 +20,7 @@ class AvoidInPlaceStateMutation extends DartLintRule {
   static const LintCode lintCode = LintCode(
     name: 'avoid_in_place_state_mutation',
     problemMessage:
-        'Avoid mutating state in place and returning the same instance inside updateState().',
+        'Avoid mutating state or its fields in place inside updateState().',
     correctionMessage:
         'Create a new collection/copy (for example, `[...s.items, item]`) and '
         'return a new state via `s.copyWith(...)`.',
@@ -33,10 +34,10 @@ class AvoidInPlaceStateMutation extends DartLintRule {
     return visitor.violations;
   }
 
-  /// Returns `true` if [node] is an `updateState` call that mutates its state
-  /// parameter in place and returns that parameter directly.
+  /// Returns `true` if [node] is a `CommandScope.updateState` call that
+  /// mutates its state parameter or nested fields in place.
   static bool isViolation(MethodInvocation node) {
-    if (node.methodName.name != 'updateState') {
+    if (!isCommandScopeUpdateStateInvocation(node)) {
       return false;
     }
     if (node.argumentList.arguments.isEmpty) {
@@ -46,29 +47,20 @@ class AvoidInPlaceStateMutation extends DartLintRule {
     if (firstArg is! FunctionExpression) {
       return false;
     }
-    final params = firstArg.parameters?.parameters;
-    if (params == null || params.isEmpty) {
-      return false;
-    }
-    final stateParamName = params.first.name?.lexeme;
-    if (stateParamName == null) {
+    final stateParamName = firstParameterName(firstArg.parameters);
+    if (stateParamName == null || stateParamName == '_') {
       return false;
     }
 
     final body = firstArg.body;
+    final analyzer = _InPlaceMutationAnalyzer(stateParamName);
     if (body is BlockFunctionBody) {
-      final analyzer = _MutationAndReturnAnalyzer(stateParamName);
       body.block.accept(analyzer);
-      return analyzer.mutatesStateInPlace && analyzer.returnsStateDirectly;
+      return analyzer.mutatesStateInPlace;
     }
     if (body is ExpressionFunctionBody) {
-      final expr = body.expression.unParenthesized;
-      if (expr is CascadeExpression &&
-          rootIdentifierName(expr.target) == stateParamName) {
-        final analyzer = _MutationAndReturnAnalyzer(stateParamName);
-        expr.accept(analyzer);
-        return analyzer.mutatesStateInPlace;
-      }
+      body.expression.accept(analyzer);
+      return analyzer.mutatesStateInPlace;
     }
     return false;
   }
@@ -99,12 +91,21 @@ class _UpdateStateVisitor extends RecursiveAstVisitor<void> {
   }
 }
 
-class _MutationAndReturnAnalyzer extends RecursiveAstVisitor<void> {
-  _MutationAndReturnAnalyzer(this.stateParamName);
+class _InPlaceMutationAnalyzer extends RecursiveAstVisitor<void> {
+  _InPlaceMutationAnalyzer(this.stateParamName);
 
   final String stateParamName;
   bool mutatesStateInPlace = false;
-  bool returnsStateDirectly = false;
+
+  bool _isStatePropertyOrIndexTarget(Expression expr) {
+    final unwrapped = expr.unParenthesized;
+    if (unwrapped is! PropertyAccess &&
+        unwrapped is! PrefixedIdentifier &&
+        unwrapped is! IndexExpression) {
+      return false;
+    }
+    return rootIdentifierName(unwrapped) == stateParamName;
+  }
 
   @override
   void visitFunctionExpression(FunctionExpression node) {
@@ -112,32 +113,49 @@ class _MutationAndReturnAnalyzer extends RecursiveAstVisitor<void> {
   }
 
   @override
-  void visitReturnStatement(ReturnStatement node) {
-    final expr = node.expression?.unParenthesized;
-    if (expr is SimpleIdentifier && expr.name == stateParamName) {
-      returnsStateDirectly = true;
+  void visitAssignmentExpression(AssignmentExpression node) {
+    if (mutatesStateInPlace) return;
+    if (_isStatePropertyOrIndexTarget(node.leftHandSide)) {
+      mutatesStateInPlace = true;
+      return;
     }
-    super.visitReturnStatement(node);
+    super.visitAssignmentExpression(node);
+  }
+
+  @override
+  void visitPostfixExpression(PostfixExpression node) {
+    if (mutatesStateInPlace) return;
+    final op = node.operator.lexeme;
+    if ((op == '++' || op == '--') &&
+        _isStatePropertyOrIndexTarget(node.operand)) {
+      mutatesStateInPlace = true;
+      return;
+    }
+    super.visitPostfixExpression(node);
+  }
+
+  @override
+  void visitPrefixExpression(PrefixExpression node) {
+    if (mutatesStateInPlace) return;
+    final op = node.operator.lexeme;
+    if ((op == '++' || op == '--') &&
+        _isStatePropertyOrIndexTarget(node.operand)) {
+      mutatesStateInPlace = true;
+      return;
+    }
+    super.visitPrefixExpression(node);
   }
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
+    if (mutatesStateInPlace) return;
     if (mutatingCollectionMethodNames.contains(node.methodName.name)) {
-      final target = _effectiveTarget(node);
+      final target = node.realTarget;
       if (rootIdentifierName(target) == stateParamName) {
         mutatesStateInPlace = true;
+        return;
       }
     }
     super.visitMethodInvocation(node);
-  }
-
-  Expression? _effectiveTarget(MethodInvocation node) {
-    if (node.isCascaded) {
-      final parent = node.parent;
-      if (parent is CascadeExpression) {
-        return parent.target;
-      }
-    }
-    return node.target;
   }
 }

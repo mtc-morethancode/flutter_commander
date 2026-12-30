@@ -92,7 +92,7 @@ Commander.includeStateDetailsInTracing = kDebugMode;
 ```dart
 final commands = commander.registeredCommands;
 final summary = commander.describe();
-final running = commander.isRunning<CheckoutCommand>();
+final running = commander.isRunning<CheckoutIntent>();
 final count = commander.activeExecutionCount;
 final status = commander.executionStatus;
 ```
@@ -112,4 +112,4 @@ Starting with **v2.1.0**, `flutter_commander` bundles an official Flutter DevToo
 
 ## Static Analysis (`commander_lint`)
 
-The official companion package **`commander_lint`** (`^2.1.1`) is published on `pub.dev` (`flutter pub add --dev custom_lint commander_lint`) and adds 5 `custom_lint` rules: `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, and `prefer_sleep_in_restart_command`. See the full [Static Analysis (`commander_lint`) guide](../lint/) for setup and examples.
+The official companion package **`commander_lint`** (`^2.2.0`) is published on `pub.dev` (`flutter pub add --dev custom_lint commander_lint`) and adds 7 `custom_lint` rules (plus IDE Quick Fixes): `avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, `prefer_sleep_in_restart_command`, `avoid_commander_creation_in_build`, and `avoid_watch_or_select_in_callback`. See the full [Static Analysis (`commander_lint`) guide](../lint/) for setup and examples.

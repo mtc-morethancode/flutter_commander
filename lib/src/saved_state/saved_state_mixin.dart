@@ -118,6 +118,12 @@ mixin SavedStateMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
       }
     } catch (e, stack) {
       onSavedStateError(e, stack);
+      // Avoid hitting the same failing synchronous store a second time in onInit().
+      _isRestored = true;
+      _restoredWithData = false;
+      if (!(_restoreCompleter?.isCompleted ?? true)) {
+        _restoreCompleter?.complete(false);
+      }
     }
     return false;
   }
@@ -171,6 +177,12 @@ mixin SavedStateMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
       }
     } catch (e, stack) {
       onSavedStateError(e, stack);
+      // Avoid hitting the same failing synchronous store a second time in onInit().
+      _isRestored = true;
+      _restoredWithData = false;
+      if (!(_restoreCompleter?.isCompleted ?? true)) {
+        _restoreCompleter?.complete(false);
+      }
     }
 
     _isRestored = true;
@@ -286,6 +298,8 @@ mixin SavedStateMixin<I extends CommandIntent, S, E> on Commander<I, S, E> {
   void dispose() {
     if (_debounceTimer != null && _debounceTimer!.isActive) {
       _debounceTimer!.cancel();
+      unawaited(_persist(state));
+    } else if (_isDirty && !_isRestored) {
       unawaited(_persist(state));
     }
     super.dispose();

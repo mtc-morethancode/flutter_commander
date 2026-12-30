@@ -1,14 +1,14 @@
-# flutter_commander v2.1.0
+# flutter_commander v2.2.0
 
 > Enterprise MVI + Command Pattern state management for Flutter. Pure Dart 3, zero code generation, strictly typed intents, declarative concurrency, one-shot side effects, built-in DevTools extension, `commander_lint`, runtime introspection, and a dedicated `commander_test` package.
 
 ## Packages
 
-- `flutter_commander` (`^2.1.0`): runtime library + built-in DevTools **Commander** tab (`import 'package:flutter_commander/flutter_commander.dart';`)
-- `commander_test` (`^2.0.1`, `dev_dependencies`): testing harness (`import 'package:commander_test/commander_test.dart';`) — keeps `test_api` and `matcher` out of production deps.
-- `commander_lint` (`^2.1.1`, published on `pub.dev` via `custom_lint`): 5 rules (`avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, `prefer_sleep_in_restart_command`).
+- `flutter_commander` (`^2.2.0`): runtime library + built-in DevTools **Commander** tab (`import 'package:flutter_commander/flutter_commander.dart';`)
+- `commander_test` (`^2.1.0`, `dev_dependencies`): testing harness (`import 'package:commander_test/commander_test.dart';`) — keeps `test_api` and `matcher` out of production deps.
+- `commander_lint` (`^2.2.0`, published on `pub.dev` via `custom_lint`): 7 rules + IDE Quick Fixes (`avoid_dispatch_in_commander_constructor`, `restart_command_missing_cancellation`, `avoid_conditional_select_without_aspect_key`, `avoid_in_place_state_mutation`, `prefer_sleep_in_restart_command`, `avoid_commander_creation_in_build`, `avoid_watch_or_select_in_callback`).
 
-## Canonical API (v2.1)
+## Canonical API (v2.2)
 
 - Core orchestrator: `Commander<I extends CommandIntent, S, E>`
 - Side-effect-free orchestrator: `SimpleCommander<I, S>`
@@ -42,12 +42,12 @@
   - `Commander.enableTimelineTracing` (defaults to `!kReleaseMode`)
   - `Commander.includeStateDetailsInTracing` (defaults to `kDebugMode`)
   - Timeline events: `Command: <CommandType>`, `Commander: StateUpdate (<CommanderType>)`, `Commander: EmitEffect (<CommanderType>)`
-  - `postEvent` events: `flutter_commander:created`, `flutter_commander:disposed`, `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`, `flutter_commander:command_finished`
+  - `postEvent` events: `flutter_commander:created`, `flutter_commander:disposed`, `flutter_commander:command_started`, `flutter_commander:state_changed`, `flutter_commander:effect_emitted`, `flutter_commander:intent_dropped`, `flutter_commander:command_restarted`, `flutter_commander:command_finished`
   - Debug VM Service Extensions: `ext.flutter_commander.list`, `ext.flutter_commander.inspect`, `ext.flutter_commander.snapshot`, `ext.flutter_commander.undo`, `ext.flutter_commander.redo`
 - Testing (`package:commander_test/commander_test.dart`):
   - `commanderTest<C, I, S, E>(..., build:, seed:, act:, elapse:, expectStates:, expectEffects:, strictEffects: true, errors:, verify:)`
   - `TestCommandScope<S, E>` with `states`, `effects`, `dispatchedIntents`, `cancellationToken`
-  - `FakeCommander` for widget tests
+  - `FakeCommander` for widget tests (with `setRunning<T>()`, `dispatchedSystemIntents`, `handleSystem<T>()`)
 
 ## Anti-Patterns (Do Not Use)
 
